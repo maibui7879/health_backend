@@ -1,5 +1,5 @@
 -- Migration: bảng plan dinh dưỡng đang theo (so plan vs thực tế)
--- Tự chạy khi backend boot (src/database/migrator.ts).
+-- Tự chạy khi backend boot (src/database/services/migrator.ts).
 
 CREATE TABLE IF NOT EXISTS nutrition_plans (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

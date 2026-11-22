@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as nodemailer from 'nodemailer';
 import type { Transporter } from 'nodemailer';
-import { LocalizationService } from '../../i18n/localization.service';
+import { LocalizationService } from '../../i18n/services/localization.service';
 
 @Injectable()
 export class MailService {

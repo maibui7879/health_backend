@@ -2,7 +2,7 @@
 -- foods.embedding: vector 768 chiều (nomic-embed-text-v1_5 qua Groq),
 -- backfill bằng scripts/backfill-food-embeddings.cjs (batch + backoff 429).
 -- user_taste_profiles.chat_summary: AiChatService tóm tắt hàng tuần (cron).
--- Tự chạy khi backend boot (src/database/migrator.ts).
+-- Tự chạy khi backend boot (src/database/services/migrator.ts).
 
 CREATE EXTENSION IF NOT EXISTS vector;
 

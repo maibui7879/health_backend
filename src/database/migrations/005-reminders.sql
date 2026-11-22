@@ -1,6 +1,6 @@
 -- Migration: bảng lịch nhắc push notification
 -- Tên bảng user_reminders để tránh đụng bảng reminders có sẵn của app khác.
--- Tự chạy khi backend boot (src/database/migrator.ts).
+-- Tự chạy khi backend boot (src/database/services/migrator.ts).
 
 CREATE TABLE IF NOT EXISTS user_reminders (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

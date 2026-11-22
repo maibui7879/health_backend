@@ -1,5 +1,5 @@
 -- Migration: bảng OTP đăng ký (2 bước: request-otp -> verify-otp)
--- Tự chạy khi backend boot (src/database/migrator.ts).
+-- Tự chạy khi backend boot (src/database/services/migrator.ts).
 
 CREATE TABLE IF NOT EXISTS registration_otps (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

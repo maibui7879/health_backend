@@ -8,11 +8,11 @@ import {
   Logger,
 } from '@nestjs/common';
 import { Request, Response } from 'express';
-import { parseLocaleHeader, type AppLocale } from '../../i18n/locale';
+import { parseLocaleHeader, type AppLocale } from '../../i18n/utils/locale';
 import {
   LocalizationService,
   translate,
-} from '../../i18n/localization.service';
+} from '../../i18n/services/localization.service';
 
 type HttpErrorPayload = {
   message?: string | string[];

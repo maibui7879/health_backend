@@ -4,7 +4,7 @@
 --   Parse bằng scripts/seed-foods (xem README) — cột source = 'VFCT 2007'.
 -- Nguồn 2: món nấu phổ biến (phở bún... VFCT không có món tổng hợp) —
 --   giá trị ước tính, source = 'estimate', dùng tra cứu nhanh.
--- Tự chạy khi backend boot (src/database/migrator.ts).
+-- Tự chạy khi backend boot (src/database/services/migrator.ts).
 -- Idempotent: ON CONFLICT (food_name_vi) DO NOTHING.
 
 ALTER TABLE foods ADD COLUMN IF NOT EXISTS source VARCHAR(30) NULL;

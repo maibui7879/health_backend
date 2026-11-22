@@ -1,5 +1,5 @@
 -- Migration: Community (Phase 4) — bài đăng, bình luận, tương tác, báo cáo.
--- Tự chạy khi backend boot (src/database/migrator.ts).
+-- Tự chạy khi backend boot (src/database/services/migrator.ts).
 
 CREATE TABLE IF NOT EXISTS community_posts (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

@@ -1,5 +1,5 @@
 -- Migration: catalog thực phẩm tra cứu chung + seed dữ liệu mẫu
--- Tự chạy khi backend boot (src/database/migrator.ts).
+-- Tự chạy khi backend boot (src/database/services/migrator.ts).
 -- Giá trị dinh dưỡng là ước tính /100g, dùng tra cứu nhanh, không thay tư vấn y tế.
 
 CREATE TABLE IF NOT EXISTS foods (

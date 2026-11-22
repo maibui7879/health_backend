@@ -1,5 +1,5 @@
 -- Migration: bảng OTP đặt lại mật khẩu
--- Tự chạy khi backend boot (src/database/migrator.ts).
+-- Tự chạy khi backend boot (src/database/services/migrator.ts).
 
 CREATE TABLE IF NOT EXISTS password_reset_otps (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

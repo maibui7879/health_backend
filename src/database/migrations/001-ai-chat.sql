@@ -1,5 +1,5 @@
 -- Migration: AI chat (conversations + messages)
--- Tự chạy khi backend boot (src/database/migrator.ts).
+-- Tự chạy khi backend boot (src/database/services/migrator.ts).
 -- Chạy tay (nếu cần): psql "$DATABASE_URL" -f src/database/migrations/001-ai-chat.sql
 
 CREATE TABLE IF NOT EXISTS ai_conversations (

@@ -7,10 +7,10 @@ import { NotificationsModule } from '../notifications/notifications.module';
 import { User } from '../users/entities/user.entity';
 import { ExerciseTemplate } from '../workout/entities/exercise-template.entity';
 import { Workout } from '../workout/entities/workout.entity';
-import { AdminReportsController } from './admin-reports.controller';
+import { AdminReportsController } from './controllers/admin-reports.controller';
 import { ReportCase } from './entities/report-case.entity';
-import { ReportsController } from './reports.controller';
-import { ReportsService } from './reports.service';
+import { ReportsController } from './controllers/reports.controller';
+import { ReportsService } from './services/reports.service';
 
 @Module({
   imports: [

@@ -1,7 +1,7 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
-import { LocalizationService } from '../../i18n/localization.service';
+import { LocalizationService } from '../../i18n/services/localization.service';
 
 export interface RefreshTokenPayload {
   sub: string;

@@ -1,7 +1,7 @@
 import { HttpException, HttpStatus, ExecutionContext } from '@nestjs/common';
 import { LoginThrottleGuard } from './login-throttle.guard';
-import { localizationMockProvider } from '../../i18n/localization.mock';
-import { LocalizationService } from '../../i18n/localization.service';
+import { localizationMockProvider } from '../../i18n/testing/localization.mock';
+import { LocalizationService } from '../../i18n/services/localization.service';
 
 describe('LoginThrottleGuard', () => {
   let guard: LoginThrottleGuard;

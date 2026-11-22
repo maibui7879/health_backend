@@ -7,8 +7,8 @@ import {
 import { Request, Response } from 'express';
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
-import { parseLocaleHeader, type AppLocale } from '../../i18n/locale';
-import { LocalizationService } from '../../i18n/localization.service';
+import { parseLocaleHeader, type AppLocale } from '../../i18n/utils/locale';
+import { LocalizationService } from '../../i18n/services/localization.service';
 
 @Injectable()
 export class TransformResponseInterceptor<T> implements NestInterceptor<

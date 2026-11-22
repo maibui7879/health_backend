@@ -46,7 +46,7 @@ export class Food {
   display_name_vi!: string | null;
 
   // Tên vi+en viết thường bỏ dấu (VD 'Phở bò' -> 'pho bo'), trigger duy trì.
-  // Xem migration 011 + src/nutrition/search-norm.ts (quy tắc phải khớp).
+  // Xem migration 011 + src/nutrition/utils/search-norm.ts (quy tắc phải khớp).
   @Column({ type: 'text', nullable: true })
   search_norm!: string | null;
 

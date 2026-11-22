@@ -5,7 +5,7 @@ import {
   HttpStatus,
   Injectable,
 } from '@nestjs/common';
-import { LocalizationService } from '../../i18n/localization.service';
+import { LocalizationService } from '../../i18n/services/localization.service';
 
 type Bucket = { count: number; resetAt: number };
 

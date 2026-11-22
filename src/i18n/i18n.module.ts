@@ -2,8 +2,8 @@ import { Global, Module } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { UserSetting } from '../users/entities/user-setting.entity';
-import { LocalizationService } from './localization.service';
-import { UserLocaleInterceptor } from './user-locale.interceptor';
+import { LocalizationService } from './services/localization.service';
+import { UserLocaleInterceptor } from './interceptors/user-locale.interceptor';
 
 @Global()
 @Module({

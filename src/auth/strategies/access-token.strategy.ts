@@ -3,7 +3,7 @@ import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { LocalizationService } from '../../i18n/localization.service';
+import { LocalizationService } from '../../i18n/services/localization.service';
 import { User } from '../../users/entities/user.entity';
 
 export interface AccessTokenPayload {

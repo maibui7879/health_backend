@@ -1,5 +1,5 @@
 -- Migration: plan mẫu (template) để chia sẻ + bê về
--- Tự chạy khi backend boot (src/database/migrator.ts).
+-- Tự chạy khi backend boot (src/database/services/migrator.ts).
 
 ALTER TABLE nutrition_plans
   ADD COLUMN IF NOT EXISTS is_template BOOLEAN NOT NULL DEFAULT FALSE;

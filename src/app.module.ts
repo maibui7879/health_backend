@@ -18,6 +18,7 @@ import { ModerationModule } from './moderation/moderation.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { WellnessModule } from './wellness/wellness.module';
+import { LegalModule } from './legal/legal.module';
 
 @Module({
   imports: [
@@ -55,6 +56,7 @@ import { WellnessModule } from './wellness/wellness.module';
     CommunityModule,
     ModerationModule,
     WellnessModule,
+    LegalModule,
   ],
   controllers: [AppController],
   providers: [AppService],

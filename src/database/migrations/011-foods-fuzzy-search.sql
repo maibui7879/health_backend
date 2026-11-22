@@ -1,6 +1,6 @@
 -- Migration: tìm kiếm mờ tiếng Việt cho catalog thực phẩm (Phase 7A).
 -- search_norm: tên vi+en viết thường, bỏ dấu (VD 'Phở bò' -> 'pho bo').
--- Service chuẩn hóa query bằng cùng quy tắc (src/nutrition/search-norm.ts)
+-- Service chuẩn hóa query bằng cùng quy tắc (src/nutrition/utils/search-norm.ts)
 -- rồi match ILIKE trước, similarity (pg_trgm) vét sau — chịu được
 -- không dấu + gõ sai nhẹ. Tự chạy khi backend boot (migrator.ts).
 

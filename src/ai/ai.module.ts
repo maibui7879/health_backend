@@ -6,10 +6,10 @@ import { NutritionModule } from '../nutrition/nutrition.module';
 import { DailyLog } from '../tracking/entities/daily-log.entity';
 import { UsersModule } from '../users/users.module';
 import { Workout } from '../workout/entities/workout.entity';
-import { AiChatController } from './ai-chat.controller';
-import { AiChatService } from './ai-chat.service';
-import { AiController } from './ai.controller';
-import { AiService } from './ai.service';
+import { AiChatController } from './controllers/ai-chat.controller';
+import { AiChatService } from './services/ai-chat.service';
+import { AiController } from './controllers/ai.controller';
+import { AiService } from './services/ai.service';
 import { AiConversation } from './entities/ai-conversation.entity';
 import { AiMessage } from './entities/ai-message.entity';
 

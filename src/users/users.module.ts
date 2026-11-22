@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { UsersController } from './users.controller';
-import { UsersService } from './users.service';
+import { UsersController } from './controllers/users.controller';
+import { UsersService } from './services/users.service';
 import { UserAllergy } from './entities/user-allergy.entity';
 import { UserProfile } from './entities/user-profile.entity';
 import { UserSetting } from './entities/user-setting.entity';

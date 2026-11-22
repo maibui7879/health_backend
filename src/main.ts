@@ -8,9 +8,9 @@ import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/response/http-exception.filter';
 import { LoggingInterceptor } from './common/logging/logging.interceptor';
 import { TransformResponseInterceptor } from './common/response/response.interceptor';
-import { localeMiddleware } from './i18n/locale.middleware';
-import { LocalizationService } from './i18n/localization.service';
-import { runMigrations } from './database/migrator';
+import { localeMiddleware } from './i18n/middleware/locale.middleware';
+import { LocalizationService } from './i18n/services/localization.service';
+import { runMigrations } from './database/services/migrator';
 
 async function bootstrap() {
   // Tự migrate schema trước khi nhận request (fix lỗi thiếu cột/bảng
@@ -47,12 +47,47 @@ async function bootstrap() {
 
   const swaggerConfig = new DocumentBuilder()
     .setTitle('BeroHealth API')
-    .setDescription('API cho ứng dụng sức khỏe và thể chất BeroHealth')
+    .setDescription(
+      [
+        'API cho ứng dụng sức khỏe và thể chất BeroHealth.',
+        '',
+        'Các endpoint được bảo vệ sử dụng `Authorization: Bearer <access_token>`.',
+        'Header `x-locale` nhận `vi` hoặc `en`; mặc định dùng `Accept-Language`.',
+        'Phần lớn response REST có dạng `{ success, statusCode, message, data }`.',
+        'HTTP errors có dạng `{ success: false, statusCode, message, path, timestamp }`.',
+        'Các endpoint AI có thể trả về envelope riêng; endpoint chat streaming trả dữ liệu dạng SSE.',
+      ].join('\n'),
+    )
     .setVersion('1.0')
-    .addBearerAuth()
+    .addBearerAuth(
+      {
+        type: 'http',
+        scheme: 'bearer',
+        bearerFormat: 'JWT',
+        description: 'Nhập access token nhận được từ API đăng nhập.',
+      },
+      'bearer',
+    )
+    .addGlobalParameters({
+      in: 'header',
+      name: 'x-locale',
+      required: false,
+      description: 'Ngôn ngữ response: `vi` hoặc `en`.',
+      schema: { type: 'string', enum: ['vi', 'en'] },
+    })
     .build();
   const swaggerDocument = SwaggerModule.createDocument(app, swaggerConfig);
-  SwaggerModule.setup('api', app, swaggerDocument);
+  SwaggerModule.setup('api', app, swaggerDocument, {
+    customSiteTitle: 'BeroHealth API - Swagger',
+    swaggerOptions: {
+      persistAuthorization: true,
+      filter: true,
+      displayRequestDuration: true,
+      docExpansion: 'none',
+      tagsSorter: 'alpha',
+      operationsSorter: 'alpha',
+    },
+  });
 
   const port = process.env.PORT ?? 3000;
   await app.listen(port);
