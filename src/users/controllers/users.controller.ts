@@ -14,9 +14,11 @@ import {
   ApiBearerAuth,
   ApiBody,
   ApiConsumes,
+  ApiExtraModels,
   ApiOperation,
   ApiResponse,
   ApiTags,
+  getSchemaPath,
 } from '@nestjs/swagger';
 import { AuthGuard } from '@nestjs/passport';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -31,7 +33,14 @@ import { UpdateDeviceTokenDto } from '../dto/update-device-token.dto';
 import { UpdateLocaleDto } from '../dto/update-locale.dto';
 import { UpdateProfileDto } from '../dto/update-profile.dto';
 import { UpdateSettingDto } from '../dto/update-setting.dto';
+import {
+  UserAllergyResponseDto,
+  UserMeResponseDto,
+  UserProfileResponseDto,
+  UserSettingResponseDto,
+} from '../dto/user-me-response.dto';
 import { UsersService } from '../services/users.service';
+import { ApiResponseDto } from '../../common/response/response.dto';
 
 @ApiTags('Users')
 @ApiBearerAuth()
@@ -42,9 +51,102 @@ export class UsersController {
 
   @Get('me')
   @ApiOperation({ summary: 'Lấy hồ sơ cá nhân hiện tại' })
+  @ApiExtraModels(
+    ApiResponseDto,
+    UserMeResponseDto,
+    UserProfileResponseDto,
+    UserSettingResponseDto,
+    UserAllergyResponseDto,
+  )
   @ApiResponse({
     status: 200,
     description: 'Trả về thông tin user, profile, setting và allergies.',
+    content: {
+      'application/json': {
+        schema: {
+          allOf: [
+            { $ref: getSchemaPath(ApiResponseDto) },
+            {
+              type: 'object',
+              properties: {
+                data: { $ref: getSchemaPath(UserMeResponseDto) },
+              },
+            },
+          ],
+        },
+        example: {
+          success: true,
+          statusCode: 200,
+          message: 'Dữ liệu đã được lấy thành công.',
+          data: {
+            token_version: 0,
+            id: 'd97ae99a-373c-4f97-8db3-834fb83e0f6e',
+            email: 'an@example.com',
+            auth_provider: 'LOCAL',
+            device_token: null,
+            status: 'ACTIVE',
+            role: 'USER',
+            profile: {
+              user_id: 'd97ae99a-373c-4f97-8db3-834fb83e0f6e',
+              blood_type: null,
+              occupation: 'Nhân viên văn phòng',
+              activity_habits: null,
+              medical_conditions: [],
+              hydration_restricted: false,
+              enabled_modules: ['nutrition', 'water', 'workout'],
+              bmr_formula: 'MIFFLIN_ST_JEOR',
+              bmr: 1335,
+              tdee: 2070,
+              full_name: 'Nguyễn An',
+              gender: 'FEMALE',
+              date_of_birth: '1995-03-20',
+              height_cm: 165,
+              current_weight_kg: 62,
+              avatar_url: null,
+              goal_type: 'MAINTAIN',
+              activity_level: 'MODERATE',
+              diet_type: 'STANDARD',
+              daily_kcal_target: 2070,
+              daily_water_target: 2360,
+              age: 31,
+              bmi: 22.8,
+              bmi_category: 'NORMAL',
+              hydration_requires_professional_advice: false,
+              created_at: '2026-11-20T08:30:00.000Z',
+              updated_at: '2026-11-22T10:15:00.000Z',
+            },
+            setting: {
+              user_id: 'd97ae99a-373c-4f97-8db3-834fb83e0f6e',
+              show_water: true,
+              show_calories: true,
+              show_workout: true,
+              water_start_time: '11:00',
+              water_end_time: '20:30',
+              remind_water: true,
+              water_interval_mins: 120,
+              remind_meals: true,
+              meal_times: {
+                breakfast: '07:30',
+                lunch: '12:00',
+                dinner: '18:30',
+              },
+              locale: 'vi',
+              updated_at: '2026-11-22T10:15:00.000Z',
+            },
+            allergies: [
+              {
+                id: 'c2fbf38a-e7c3-478e-a61b-4bc94b06a60d',
+                user_id: 'd97ae99a-373c-4f97-8db3-834fb83e0f6e',
+                allergen_name: 'Đậu phộng',
+                created_at: '2026-11-20T08:30:00.000Z',
+              },
+            ],
+            created_at: '2026-11-20T08:30:00.000Z',
+            updated_at: '2026-11-22T10:15:00.000Z',
+          },
+        },
+      },
+    },
   })
   getMe(@CurrentUser('sub') userId: string) {
     return this.usersService.getMe(userId);

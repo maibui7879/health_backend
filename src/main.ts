@@ -6,6 +6,7 @@ import { join } from 'path';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/response/http-exception.filter';
+import { addResponseSchemas } from './common/response/swagger-response';
 import { LoggingInterceptor } from './common/logging/logging.interceptor';
 import { TransformResponseInterceptor } from './common/response/response.interceptor';
 import { localeMiddleware } from './i18n/middleware/locale.middleware';
@@ -77,6 +78,7 @@ async function bootstrap() {
     })
     .build();
   const swaggerDocument = SwaggerModule.createDocument(app, swaggerConfig);
+  addResponseSchemas(swaggerDocument);
   SwaggerModule.setup('api', app, swaggerDocument, {
     customSiteTitle: 'BeroHealth API - Swagger',
     swaggerOptions: {
