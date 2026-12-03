@@ -1,3 +1,4 @@
+import { normalizeMacros, sumMacros } from '../utils/macros';
 import {
   BadRequestException,
   ForbiddenException,
@@ -36,6 +37,9 @@ export interface PlanDayEntry {
     meal_type?: string;
     suggestion?: string;
     kcal?: number;
+    protein_g?: number | null;
+    carbs_g?: number | null;
+    fat_g?: number | null;
   }[];
   workout?: {
     activity?: string;
@@ -374,6 +378,7 @@ export class NutritionPlansService {
     const actualMeals = meals.map((m) => ({
       meal_type: m.meal_type,
       kcal: num(m.meal_kcal),
+      ...sumMacros(m.items ?? []),
       items: (m.items ?? []).map((it) => it.food_name_vi),
     }));
     const actualKcal = actualMeals.reduce((s, m) => s + m.kcal, 0);
@@ -422,10 +427,12 @@ export class NutritionPlansService {
       plan_day: planDay,
       planned: {
         kcal: plannedKcal,
+        ...sumMacros(plannedMeals),
         meals: plannedMeals.map((m) => ({
           meal_type: m.meal_type ?? null,
           suggestion: m.suggestion ?? null,
           kcal: num(m.kcal),
+          ...normalizeMacros({ ...m }),
         })),
         workout: planDay.workout
           ? {
@@ -436,6 +443,7 @@ export class NutritionPlansService {
       },
       actual: {
         kcal: actualKcal,
+        ...sumMacros(meals.flatMap((m) => m.items ?? [])),
         kcal_diff: actualKcal - plannedKcal,
         meals: actualMeals,
         workouts: workouts.map((w) => ({

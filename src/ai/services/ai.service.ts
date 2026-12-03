@@ -1,3 +1,4 @@
+import { normalizeMacros, sumMacros } from '../../nutrition/utils/macros';
 import {
   HttpException,
   HttpStatus,
@@ -68,7 +69,7 @@ export class AiService {
 
 				Nhiệm vụ:
 				1. Nhận diện món ăn và liệt kê chi tiết các nguyên liệu (bao gồm cả gia vị, phụ gia có thể có).
-				2. Ước tính lượng Kcal.
+				2. Ước tính Kcal và protein_g, carbs_g, fat_g (gram) cho khẩu phần trong ảnh. Nếu có weight_g, tính tất cả theo khối lượng đó; nếu không, ước tính khẩu phần trong ảnh. Không trả giá trị trên 100g trừ khi khẩu phần là 100g. Macro phải là số không âm; không xác định được thì null, không dùng 0 thay cho chưa biết.
 				3. Đối chiếu nguyên liệu với danh sách dị ứng và chế độ ăn của người dùng để đưa ra kết luận an toàn.
 				4. Nếu món ăn chứa chất dị ứng HOẶC vi phạm chế độ ăn ${dietType}, hãy đánh dấu is_safe_for_user = false và giải thích rõ trong warnings.
 
@@ -77,6 +78,7 @@ export class AiService {
 				  "food_name_vi": "Tên món ăn",
 				  "food_name_en": "English name",
 				  "estimated_kcal": 0,
+                  "protein_g": 0, "carbs_g": 0, "fat_g": 0,
 				  "is_safe_for_user": true/false,
 				  "warnings": ["Liệt kê các cảnh báo nguy hiểm nếu is_safe_for_user là false, ví dụ: 'Món ăn có chứa đậu phộng'"],
 				  "ingredients": [
@@ -109,7 +111,7 @@ export class AiService {
       if (!responseContent) throw new Error('Kết quả trả về rỗng');
 
       const parsed = JSON.parse(responseContent) as Record<string, unknown>;
-      return parsed;
+      return { ...parsed, ...normalizeMacros(parsed) };
     } catch (error) {
       this.logger.error('Lỗi khi gọi Groq AI:', error);
       throw new InternalServerErrorException(this.i18n.t('ai.analyzeFailed'));
@@ -127,6 +129,11 @@ export class AiService {
     weightKg?: number;
     consumedKcal?: number;
     remainingKcal?: number;
+    consumedMacros?: {
+      protein_g: number | null;
+      carbs_g: number | null;
+      fat_g: number | null;
+    };
     macroProteinG?: number;
     macroCarbsG?: number;
     macroFatG?: number;
@@ -186,6 +193,10 @@ export class AiService {
       const noteLine = note?.trim()
         ? `Yêu cầu cụ thể của người dùng: "${note.trim()}".`
         : '';
+      const consumedMacroLine = args.consumedMacros
+        ? 'Macro đã ăn hôm nay (g; null nghĩa là thiếu dữ liệu, không suy đoán lượng còn lại): ' +
+          JSON.stringify(args.consumedMacros)
+        : '';
       const tasteLine = tasteContext.trim();
 
       const prompt = `
@@ -195,10 +206,11 @@ export class AiService {
 				Chế độ ăn: ${dietType}.
 				${budget}
 				${macroLine}
-				${noteLine}
+				${consumedMacroLine}
+                ${noteLine}
 				${tasteLine}
 				${scope} với tổng khoảng ${kcalTarget} kcal, ưu tiên món Việt dễ nấu.
-				Mỗi món ghi rõ lý do ngắn gọn gắn với mục tiêu và macro của người dùng.
+				Mỗi món trả protein_g, carbs_g, fat_g theo gram của khẩu phần đề xuất (không phải trên 100g), số không âm hoặc null nếu không xác định. Kcal và macro phải tương ứng cùng khẩu phần. Mỗi món ghi rõ lý do ngắn gọn gắn với mục tiêu và macro của người dùng.
 
 				BẮT BUỘC trả về JSON chính xác như sau, không kèm văn bản nào khác:
 				{
@@ -209,6 +221,7 @@ export class AiService {
 				      "food_name_vi": "Tên món",
 				      "food_name_en": "English name",
 				      "estimated_kcal": 0,
+                  "protein_g": 0, "carbs_g": 0, "fat_g": 0,
 				      "reason": "Lý do ngắn gọn"
 				    }
 				  ]
@@ -228,7 +241,12 @@ export class AiService {
       if (!responseContent) throw new Error('Kết quả trả về rỗng');
 
       const parsed = JSON.parse(responseContent) as Record<string, unknown>;
-      return parsed;
+      if (!Array.isArray(parsed.items)) throw new Error('Invalid menu items');
+      const items = parsed.items.map((item: Record<string, unknown>) => ({
+        ...item,
+        ...normalizeMacros(item),
+      }));
+      return { ...parsed, items, ...sumMacros(items) };
     } catch (error) {
       this.logger.error('Lỗi khi gợi ý món ăn:', error);
       throw new InternalServerErrorException(this.i18n.t('ai.menuFailed'));
@@ -269,9 +287,9 @@ export class AiService {
     } = args;
     const langLine = aiLanguageLine(this.i18n.lang());
     // Groq tier on_demand giới hạn OTPM 1000 cho qwen/qwen3.8-27b,
-    // nên chia kế hoạch dài thành nhiều call nhỏ ≤3 ngày/call, mỗi call ≤900 tokens.
+    // nên chia kế hoạch thành tối đa 2 ngày để đủ chỗ cho macro, mỗi call ≤900 tokens.
     const totalDays = Math.min(Math.max(Math.round(durationDays) || 7, 1), 7);
-    const CHUNK_DAYS = 3;
+    const CHUNK_DAYS = 2;
     const MAX_TOKENS_PER_CALL = 900;
     const model =
       this.configService.get<string>('GROQ_MODEL') ?? 'qwen/qwen3.8-27b';
@@ -312,8 +330,9 @@ Bạn là HLV dinh dưỡng. Người dùng: ${who}.
 ${allergyContext} Chế độ: ${dietType}. Kcal: ${dailyKcalTarget}/ngày. ${macroLine}
 ${tasteContext.trim()}
 Lập kế hoạch cho ngày ${startDay}–${startDay + chunkSize - 1} (tổng ${chunkSize} ngày). Mỗi ngày chỉ 3 bữa (sáng/trưa/tối) + 1 buổi tập. CỰC NGẮN GỌN, tên món Việt ≤6 từ, tip ≤10 từ.
+Mỗi bữa trả protein_g, carbs_g, fat_g (gram) theo khẩu phần đề xuất, cùng khẩu phần với kcal; số không âm hoặc null nếu không xác định.
 BẮT BUỘC chỉ trả JSON, không văn bản khác:
-{"goal_summary":"1 câu","estimated_weeks":0,"days":[{"day":${startDay},"meals":[{"meal_type":"BREAKFAST","suggestion":"Tên món","kcal":0}],"workout":{"activity":"Tên bài","duration_minutes":0,"note":"≤8 từ"},"tip":"≤10 từ"}]}
+{"goal_summary":"1 câu","estimated_weeks":0,"days":[{"day":${startDay},"meals":[{"meal_type":"BREAKFAST","suggestion":"Tên món","kcal":0,"protein_g":0,"carbs_g":0,"fat_g":0}],"workout":{"activity":"Tên bài","duration_minutes":0,"note":"≤8 từ"},"tip":"≤10 từ"}]}
 ${langLine}
 			`;
 
@@ -336,7 +355,17 @@ ${langLine}
           estimatedWeeks = parsed.estimated_weeks;
         }
         if (Array.isArray(parsed.days)) {
-          allDays.push(...parsed.days);
+          allDays.push(
+            ...parsed.days.map((day: Record<string, unknown>) => {
+              if (!Array.isArray(day.meals))
+                throw new Error('Invalid plan meals');
+              const meals = day.meals.map((meal: Record<string, unknown>) => ({
+                ...meal,
+                ...normalizeMacros(meal),
+              }));
+              return { ...day, meals, ...sumMacros(meals) };
+            }),
+          );
         }
       }
 
@@ -376,7 +405,10 @@ ${langLine}
 
   // Retry backoff cho Groq 429 (tier on_demand quota thấp).
   // Chỉ retry lỗi rate-limit, tối đa 2 lần (đợi 3s, 8s).
-  private async groqWithRetry<T>(fn: () => Promise<T>, what: string): Promise<T> {
+  private async groqWithRetry<T>(
+    fn: () => Promise<T>,
+    what: string,
+  ): Promise<T> {
     const delays = [3000, 8000];
     for (let attempt = 0; ; attempt++) {
       try {

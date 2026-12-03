@@ -95,6 +95,10 @@ describe('NutritionService', () => {
 
     expect(result).toEqual([
       {
+        total_protein_g: null,
+        total_carbs_g: null,
+        total_fat_g: null,
+        macros_complete: false,
         meal_id: 'meal-1',
         date: '2026-09-12',
         meal_type: MealType.LUNCH,

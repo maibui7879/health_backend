@@ -32,6 +32,61 @@ describe('AiService', () => {
     };
   });
 
+  it('returns scan macros for the requested portion and normalizes invalid values', async () => {
+    groqCreate.mockResolvedValue({
+      choices: [
+        {
+          message: {
+            content: JSON.stringify({
+              food_name_vi: 'Cơm',
+              estimated_kcal: 200,
+              protein_g: 10,
+              carbs_g: -1,
+              fat_g: '5',
+            }),
+          },
+        },
+      ],
+    });
+    const result = await service.analyzeFoodImage(
+      Buffer.from('image'),
+      'image/jpeg',
+      [],
+      'STANDARD',
+      150,
+    );
+    expect(result).toMatchObject({ protein_g: 10, carbs_g: null, fat_g: null });
+    expect(JSON.stringify(groqCreate.mock.calls[0][0].messages)).toContain(
+      'protein_g',
+    );
+  });
+
+  it('computes menu and plan totals from returned portions', async () => {
+    const macros = { protein_g: 20, carbs_g: 40, fat_g: 10 };
+    groqCreate.mockResolvedValueOnce({
+      choices: [
+        { message: { content: JSON.stringify({ items: [macros, macros] }) } },
+      ],
+    });
+    expect(await service.suggestMenu({ kcalTarget: 600 })).toMatchObject({
+      total_protein_g: 40,
+      macros_complete: true,
+    });
+    groqCreate.mockResolvedValueOnce({
+      choices: [
+        {
+          message: {
+            content: JSON.stringify({ days: [{ day: 1, meals: [macros] }] }),
+          },
+        },
+      ],
+    });
+    const plan = await service.suggestPlan({ durationDays: 1 });
+    expect(plan.days).toEqual([
+      expect.objectContaining({ total_protein_g: 20, macros_complete: true }),
+    ]);
+  });
+
   it('should be defined', () => {
     expect(service).toBeDefined();
   });
@@ -81,13 +136,15 @@ describe('AiService', () => {
   }, 30000);
 
   it('reviewDay thử lại 1 lần 429 rồi thành công', async () => {
-    groqCreate
-      .mockRejectedValueOnce({ status: 429 })
-      .mockResolvedValueOnce({
-        choices: [
-          { message: { content: JSON.stringify({ overall_comment: 'ok', warning: null }) } },
-        ],
-      });
+    groqCreate.mockRejectedValueOnce({ status: 429 }).mockResolvedValueOnce({
+      choices: [
+        {
+          message: {
+            content: JSON.stringify({ overall_comment: 'ok', warning: null }),
+          },
+        },
+      ],
+    });
     const result = await service.reviewDay({
       userName: 'An',
       allergies: [],

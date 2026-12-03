@@ -1,3 +1,4 @@
+import { sumMacros } from './macros';
 // Product demo templates; macros and energy are estimates, not a clinical meal plan.
 export const MENU_LEVELS = [1500, 1800, 2000];
 const MENUS: Record<string, string[]> = {
@@ -42,7 +43,7 @@ export interface StaticMenuItem {
   fat_g: number;
   reason: string;
 }
-export interface StaticMenu {
+export interface StaticMenu extends ReturnType<typeof sumMacros> {
   source: string;
   requires_review: boolean;
   meal_type: string;
@@ -67,6 +68,7 @@ export function fallbackMenu(args: {
       requires_review: true,
       meal_type: args.mealType ?? 'LUNCH',
       total_kcal: 0,
+      ...sumMacros([]),
       items: [],
       reason: 'Cần kiểm tra dị ứng/chế độ ăn trước khi dùng thực đơn mẫu.',
     };
@@ -98,6 +100,7 @@ export function fallbackMenu(args: {
     template_kcal: level,
     meal_type: args.mealType ?? 'LUNCH',
     total_kcal: items.reduce((sum, item) => sum + item.estimated_kcal, 0),
+    ...sumMacros(items),
     items,
   };
 }
@@ -120,10 +123,14 @@ export function fallbackPlan(args: {
       'Thực đơn mẫu dự phòng. Năng lượng và macro là ước tính, cần kiểm tra khẩu phần.',
     days: Array.from({ length: args.durationDays ?? 7 }, (_, i) => ({
       day: i + 1,
+      ...sumMacros(menu.items),
       meals: menu.items.map((item) => ({
         meal_type: item.meal_type,
         suggestion: item.food_name_vi,
         kcal: item.estimated_kcal,
+        protein_g: item.protein_g,
+        carbs_g: item.carbs_g,
+        fat_g: item.fat_g,
       })),
       tip: menu.items.length
         ? 'Điều chỉnh khẩu phần trước khi ghi nhật ký.'

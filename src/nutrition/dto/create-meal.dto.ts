@@ -15,6 +15,36 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { MealType } from '../entities/meal.entity';
 
 export class MealItemDto {
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    description: 'Grams per consumed portion; null if unknown.',
+  })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  protein_g?: number | null;
+
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    description: 'Grams per consumed portion; null if unknown.',
+  })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  carbs_g?: number | null;
+
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    description: 'Grams per consumed portion; null if unknown.',
+  })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  fat_g?: number | null;
+
   @ApiProperty({ example: 'Tôm hùm nướng' })
   @IsString()
   food_name_vi!: string;

@@ -1,3 +1,4 @@
+import { normalizeMacros, sumMacros } from '../utils/macros';
 import {
   ForbiddenException,
   Injectable,
@@ -56,6 +57,7 @@ export class NutritionService {
       mealItem.food_name_vi = item.food_name_vi;
       mealItem.food_name_en = item.food_name_en ?? '';
       mealItem.estimated_kcal = item.estimated_kcal;
+      Object.assign(mealItem, normalizeMacros({ ...item }));
       mealItem.is_allergen = item.is_allergen;
       mealItem.warnings = item.warnings ?? [];
       return mealItem;
@@ -80,7 +82,7 @@ export class NutritionService {
       dto.items.flatMap((i) => [i.food_name_vi, i.food_name_en ?? '']),
     );
 
-    return meal;
+    return { ...meal, ...sumMacros(meal.items) };
   }
 
   async updateMeal(userId: string, mealId: string, dto: UpdateMealDto) {
@@ -110,8 +112,8 @@ export class NutritionService {
         ]);
         for (const item of dto.items) {
           await manager.query(
-            `INSERT INTO meal_items(meal_id, food_name_vi, food_name_en, estimated_kcal, is_allergen, warnings)
-            VALUES ($1, $2, $3, $4, $5, $6::jsonb)`,
+            `INSERT INTO meal_items(meal_id, food_name_vi, food_name_en, estimated_kcal, is_allergen, warnings, protein_g, carbs_g, fat_g)
+            VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9)`,
             [
               mealId,
               item.food_name_vi,
@@ -119,6 +121,9 @@ export class NutritionService {
               item.estimated_kcal,
               item.is_allergen,
               JSON.stringify(item.warnings ?? []),
+              item.protein_g ?? null,
+              item.carbs_g ?? null,
+              item.fat_g ?? null,
             ],
           );
         }
@@ -128,9 +133,10 @@ export class NutritionService {
         WHERE id = $1`,
         [meal.daily_nutrition_id, kcal - meal.meal_kcal],
       );
-      return manager
+      const updated = await manager
         .getRepository(Meal)
         .findOne({ where: { id: mealId }, relations: { items: true } });
+      return updated ? { ...updated, ...sumMacros(updated.items) } : updated;
     });
   }
 
@@ -157,6 +163,10 @@ export class NutritionService {
       return {
         date,
         total_kcal: 0,
+        ...sumMacros([]),
+        total_protein: 0,
+        total_carbs: 0,
+        total_fat: 0,
         diary,
         warnings: [],
       };
@@ -164,6 +174,7 @@ export class NutritionService {
 
     daily.meals.forEach((meal) => {
       if (diary[meal.meal_type] !== undefined) {
+        Object.assign(meal, sumMacros(meal.items ?? []));
         diary[meal.meal_type].push(meal);
       }
     });
@@ -177,6 +188,7 @@ export class NutritionService {
 
     return {
       ...daily,
+      ...this.dailyMacros(daily.meals),
       diary,
       warnings: await this.dailyWarnings(userId, daily.total_kcal, daily.meals),
     };
@@ -277,10 +289,21 @@ export class NutritionService {
       date: meal.daily_nutrition.date,
       meal_type: meal.meal_type,
       meal_kcal: meal.meal_kcal,
+      ...sumMacros(meal.items),
       is_safe: meal.is_safe,
       summary: meal.items.map((item) => item.food_name_vi).join(', '),
       items: meal.items,
     }));
+  }
+
+  private dailyMacros(meals: Meal[]) {
+    const totals = sumMacros(meals.flatMap((meal) => meal.items ?? []));
+    return {
+      ...totals,
+      total_protein: totals.total_protein_g,
+      total_carbs: totals.total_carbs_g,
+      total_fat: totals.total_fat_g,
+    };
   }
 
   async getWeeklyStats(userId: string) {
@@ -293,15 +316,20 @@ export class NutritionService {
       .where('daily.user_id = :userId', { userId })
       .andWhere('daily.date >= :startDate', { startDate })
       .andWhere('daily.date <= :endDate', { endDate })
+      .leftJoinAndSelect('daily.meals', 'macroMeal')
+      .leftJoinAndSelect('macroMeal.items', 'macroItem')
       .orderBy('daily.date', 'ASC')
       .getMany();
 
     return dates.map(
       (date) =>
-        stats.find((row) => row.date === date) ?? {
+        stats
+          .filter((row) => row.date === date)
+          .map((row) => ({ ...row, ...this.dailyMacros(row.meals) }))[0] ?? {
           date,
           total_kcal: 0,
           total_burned_kcal: 0,
+          ...sumMacros([]),
           total_protein: 0,
           total_carbs: 0,
           total_fat: 0,

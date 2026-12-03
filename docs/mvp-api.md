@@ -88,6 +88,16 @@ Chưa kiểm chứng gửi push thật nếu chưa cấu hình credentials.
 `POST /ai/suggest-menu` và `/ai/suggest-plan` tự trả mẫu khi AI lỗi, có `source=STATIC_FALLBACK`, `requires_review=true`.
 Macro/khẩu phần là ước tính demo. Với dị ứng chưa xác minh, trả danh sách món rỗng và lý do cần kiểm tra.
 
+### Macro theo khẩu phần
+
+- `POST /ai/analyze-food`: trả `protein_g`, `carbs_g`, `fat_g` cùng cấp với `estimated_kcal`, theo khẩu phần trong ảnh hoặc `weight_g` đã gửi.
+- `POST /ai/suggest-menu`: mỗi item có ba trường macro; menu có `total_protein_g`, `total_carbs_g`, `total_fat_g`, `macros_complete`.
+- `POST /ai/suggest-plan`: mỗi bữa có macro và mỗi ngày có tổng macro. Fallback dùng cùng cấu trúc.
+- Khi tạo/sửa bữa ăn, gửi ba trường macro trong từng `items[]` để giữ số liệu từ kết quả quét/gợi ý. Các trường này tùy chọn để tương thích client cũ. Với catalog, client tính số liệu trên 100g theo khối lượng khẩu phần trước khi gửi.
+- Dashboard, lịch sử, thống kê tuần và đối chiếu kế hoạch trả tổng macro. Dashboard/thống kê tuần cũng ánh xạ các trường cũ `total_protein`, `total_carbs`, `total_fat` sang tổng mới.
+- Macro là số gram không âm hoặc `null` nếu chưa biết. Nếu một món thiếu một macro, tổng tương ứng là `null` và `macros_complete=false`; không công bố tổng thiếu dữ liệu như tổng đầy đủ. Ngày không có món có tổng 0. Tổng được tính lại từ món nên sửa/xóa bữa không làm tồn số liệu cũ.
+- Migration `028-meal-macros.sql` tự chạy khi backend khởi động. Dữ liệu bữa ăn cũ giữ macro `null`, không tự suy đoán từ kcal. Chưa thay đổi frontend trong repository backend này.
+
 `GET /legal` trả phiên bản, điều khoản, chính sách và miễn trừ y tế cho MVP.
 `GET /wellness/consent` kiểm tra phiên bản đã đồng ý.
 `POST /wellness/consent` nhận `{"version":"2026-11-14","accepted":true}`, lưu thời điểm trên server.

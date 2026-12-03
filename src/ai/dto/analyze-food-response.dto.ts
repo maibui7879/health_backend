@@ -1,3 +1,4 @@
+import { MacrosDto } from './macros.dto';
 import { ApiProperty } from '@nestjs/swagger';
 
 export class IngredientAnalysisDto {
@@ -11,7 +12,7 @@ export class IngredientAnalysisDto {
   is_allergen: boolean;
 }
 
-export class AnalyzeFoodDataDto {
+export class AnalyzeFoodDataDto extends MacrosDto {
   @ApiProperty({ example: 'Phở Bò' })
   food_name_vi: string;
 

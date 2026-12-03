@@ -19,7 +19,10 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { CurrentUser } from '../../auth/decorators/current-user.decorator';
-import { LocalizationService, t } from '../../i18n/services/localization.service';
+import {
+  LocalizationService,
+  t,
+} from '../../i18n/services/localization.service';
 import { InsightsService } from '../../insights/services/insights.service';
 import { NutritionPlansService } from '../../nutrition/services/plans.service';
 import { UsersService } from '../../users/services/users.service';
@@ -32,7 +35,10 @@ import { SuggestPlanRequestDto } from '../dto/suggest-plan-request.dto';
 import { SuggestPlanResponseDto } from '../dto/suggest-plan-response.dto';
 import { ReviewDayDto } from '../dto/review-day.dto';
 import { AiService } from '../services/ai.service';
-import { fallbackMenu, fallbackPlan } from '../../nutrition/utils/menu-fallback';
+import {
+  fallbackMenu,
+  fallbackPlan,
+} from '../../nutrition/utils/menu-fallback';
 import { UserProfile } from '../../users/entities/user-profile.entity';
 
 @ApiTags('AI')
@@ -167,6 +173,13 @@ export class AiController {
         gender: profile.gender,
         weightKg: Number(profile.current_weight_kg) || undefined,
         consumedKcal,
+        consumedMacros: dashboard
+          ? {
+              protein_g: dashboard.total_protein_g,
+              carbs_g: dashboard.total_carbs_g,
+              fat_g: dashboard.total_fat_g,
+            }
+          : undefined,
         remainingKcal,
         macroProteinG: macroProtein,
         macroCarbsG: macroCarbs,

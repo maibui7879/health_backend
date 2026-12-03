@@ -30,6 +30,15 @@ export class MealItem {
   @Column({ type: 'float', default: 0 })
   estimated_kcal!: number;
 
+  @Column({ type: 'float', nullable: true })
+  protein_g!: number | null;
+
+  @Column({ type: 'float', nullable: true })
+  carbs_g!: number | null;
+
+  @Column({ type: 'float', nullable: true })
+  fat_g!: number | null;
+
   @Column({ type: 'boolean', default: false })
   is_allergen!: boolean;
 

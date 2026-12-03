@@ -1,7 +1,8 @@
+import { MacrosDto, MacroTotalsDto } from './macros.dto';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { MealType } from '../../nutrition/entities/meal.entity';
 
-export class SuggestMenuItemDto {
+export class SuggestMenuItemDto extends MacrosDto {
   @ApiProperty({ example: 'Cơm gạo lứt + ức gà áp chảo' })
   food_name_vi!: string;
 
@@ -17,7 +18,7 @@ export class SuggestMenuItemDto {
   reason?: string;
 }
 
-export class SuggestMenuDataDto {
+export class SuggestMenuDataDto extends MacroTotalsDto {
   @ApiProperty({
     enum: MealType,
     example: MealType.LUNCH,

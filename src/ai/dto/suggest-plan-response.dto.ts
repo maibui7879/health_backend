@@ -1,6 +1,7 @@
+import { MacrosDto, MacroTotalsDto } from './macros.dto';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
-export class PlanMealDto {
+export class PlanMealDto extends MacrosDto {
   @ApiProperty({ example: 'BREAKFAST' })
   meal_type!: string;
 
@@ -51,7 +52,7 @@ export class PlanWorkoutDto {
   note?: string;
 }
 
-export class PlanDayDto {
+export class PlanDayDto extends MacroTotalsDto {
   @ApiProperty({ example: 1 })
   day!: number;
 
