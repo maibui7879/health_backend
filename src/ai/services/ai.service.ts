@@ -1,3 +1,4 @@
+import { groupMenu } from '../utils/menu-calendar';
 import { normalizeMacros, sumMacros } from '../../nutrition/utils/macros';
 import {
   HttpException,
@@ -77,7 +78,8 @@ export class AiService {
 				{
 				  "food_name_vi": "Tên món ăn",
 				  "food_name_en": "English name",
-				  "estimated_kcal": 0,
+				  "weight_g": 0,
+                      "estimated_kcal": 0,
                   "protein_g": 0, "carbs_g": 0, "fat_g": 0,
 				  "is_safe_for_user": true/false,
 				  "warnings": ["Liệt kê các cảnh báo nguy hiểm nếu is_safe_for_user là false, ví dụ: 'Món ăn có chứa đậu phộng'"],
@@ -210,15 +212,16 @@ export class AiService {
                 ${noteLine}
 				${tasteLine}
 				${scope} với tổng khoảng ${kcalTarget} kcal, ưu tiên món Việt dễ nấu.
-				Mỗi món trả protein_g, carbs_g, fat_g theo gram của khẩu phần đề xuất (không phải trên 100g), số không âm hoặc null nếu không xác định. Kcal và macro phải tương ứng cùng khẩu phần. Mỗi món ghi rõ lý do ngắn gọn gắn với mục tiêu và macro của người dùng.
+				Mỗi món phải có weight_g là số gram khẩu phần gốc ước tính, lớn hơn 0; kcal và macro ứng với đúng weight_g đó. Mỗi món bắt buộc có meal_type: BREAKFAST, LUNCH hoặc DINNER khi gợi ý cả ngày, đủ cả 3 bữa; nếu chọn bữa thì dùng đúng loại bữa được chọn. Mỗi món trả protein_g, carbs_g, fat_g theo gram của khẩu phần đề xuất (không phải trên 100g), số không âm hoặc null nếu không xác định. Kcal và macro phải tương ứng cùng khẩu phần. Mỗi món ghi rõ lý do ngắn gọn gắn với mục tiêu và macro của người dùng.
 
 				BẮT BUỘC trả về JSON chính xác như sau, không kèm văn bản nào khác:
 				{
-				  "meal_type": "${mealType ?? 'LUNCH'}",
+				  "meal_type": ${mealType ? JSON.stringify(mealType) : 'null'},
 				  "total_kcal": 0,
 				  "items": [
 				    {
-				      "food_name_vi": "Tên món",
+				      "meal_type": "${mealType ?? 'BREAKFAST'}",
+                      "food_name_vi": "Tên món",
 				      "food_name_en": "English name",
 				      "estimated_kcal": 0,
                   "protein_g": 0, "carbs_g": 0, "fat_g": 0,
@@ -246,7 +249,15 @@ export class AiService {
         ...item,
         ...normalizeMacros(item),
       }));
-      return { ...parsed, items, ...sumMacros(items) };
+      const meals = groupMenu(items, mealType);
+      return {
+        ...parsed,
+        meal_type: mealType ?? null,
+        items: meals.flatMap((meal) => meal.items),
+        meals,
+        total_kcal: meals.reduce((sum, meal) => sum + meal.total_kcal, 0),
+        ...sumMacros(items),
+      };
     } catch (error) {
       this.logger.error('Lỗi khi gợi ý món ăn:', error);
       throw new InternalServerErrorException(this.i18n.t('ai.menuFailed'));
@@ -288,7 +299,7 @@ export class AiService {
     const langLine = aiLanguageLine(this.i18n.lang());
     // Groq tier on_demand giới hạn OTPM 1000 cho qwen/qwen3.8-27b,
     // nên chia kế hoạch thành tối đa 2 ngày để đủ chỗ cho macro, mỗi call ≤900 tokens.
-    const totalDays = Math.min(Math.max(Math.round(durationDays) || 7, 1), 7);
+    const totalDays = Math.min(Math.max(Math.round(durationDays) || 7, 1), 31);
     const CHUNK_DAYS = 2;
     const MAX_TOKENS_PER_CALL = 900;
     const model =
@@ -330,9 +341,9 @@ Bạn là HLV dinh dưỡng. Người dùng: ${who}.
 ${allergyContext} Chế độ: ${dietType}. Kcal: ${dailyKcalTarget}/ngày. ${macroLine}
 ${tasteContext.trim()}
 Lập kế hoạch cho ngày ${startDay}–${startDay + chunkSize - 1} (tổng ${chunkSize} ngày). Mỗi ngày chỉ 3 bữa (sáng/trưa/tối) + 1 buổi tập. CỰC NGẮN GỌN, tên món Việt ≤6 từ, tip ≤10 từ.
-Mỗi bữa trả protein_g, carbs_g, fat_g (gram) theo khẩu phần đề xuất, cùng khẩu phần với kcal; số không âm hoặc null nếu không xác định.
+Mỗi bữa phải có weight_g là số gram khẩu phần gốc ước tính lớn hơn 0. Mỗi bữa trả protein_g, carbs_g, fat_g (gram) theo khẩu phần đề xuất, cùng khẩu phần với kcal; số không âm hoặc null nếu không xác định.
 BẮT BUỘC chỉ trả JSON, không văn bản khác:
-{"goal_summary":"1 câu","estimated_weeks":0,"days":[{"day":${startDay},"meals":[{"meal_type":"BREAKFAST","suggestion":"Tên món","kcal":0,"protein_g":0,"carbs_g":0,"fat_g":0}],"workout":{"activity":"Tên bài","duration_minutes":0,"note":"≤8 từ"},"tip":"≤10 từ"}]}
+{"goal_summary":"1 câu","estimated_weeks":0,"days":[{"day":${startDay},"meals":[{"meal_type":"BREAKFAST","suggestion":"Tên món","weight_g":0,"kcal":0,"protein_g":0,"carbs_g":0,"fat_g":0}],"workout":{"activity":"Tên bài","duration_minutes":0,"note":"≤8 từ"},"tip":"≤10 từ"}]}
 ${langLine}
 			`;
 
@@ -354,17 +365,66 @@ ${langLine}
         if (!estimatedWeeks && typeof parsed.estimated_weeks === 'number') {
           estimatedWeeks = parsed.estimated_weeks;
         }
+        if (!Array.isArray(parsed.days) || parsed.days.length !== chunkSize)
+          throw new Error('Incomplete plan days');
         if (Array.isArray(parsed.days)) {
           allDays.push(
-            ...parsed.days.map((day: Record<string, unknown>) => {
-              if (!Array.isArray(day.meals))
-                throw new Error('Invalid plan meals');
-              const meals = day.meals.map((meal: Record<string, unknown>) => ({
-                ...meal,
-                ...normalizeMacros(meal),
-              }));
-              return { ...day, meals, ...sumMacros(meals) };
-            }),
+            ...parsed.days.map(
+              (day: Record<string, unknown>, index: number) => {
+                if (!Array.isArray(day.meals))
+                  throw new Error('Invalid plan meals');
+                const meals = day.meals.map(
+                  (meal: Record<string, unknown>) => ({
+                    ...meal,
+                    meal_type: meal.meal_type,
+                    kcal: meal.kcal,
+                    weight_g:
+                      typeof meal.weight_g === 'number' &&
+                      Number.isFinite(meal.weight_g) &&
+                      meal.weight_g > 0
+                        ? meal.weight_g
+                        : null,
+                    ...normalizeMacros(meal),
+                  }),
+                );
+                const types = meals.map((meal) => meal.meal_type);
+                if (
+                  types.length !== 3 ||
+                  !['BREAKFAST', 'LUNCH', 'DINNER'].every((type) =>
+                    types.includes(type),
+                  )
+                )
+                  throw new Error('Incomplete or duplicate plan meals');
+                if (
+                  meals.some(
+                    (meal) =>
+                      typeof meal.kcal !== 'number' ||
+                      !Number.isFinite(meal.kcal) ||
+                      meal.kcal < 0,
+                  )
+                )
+                  throw new Error('Invalid plan kcal');
+                meals.sort(
+                  (a, b) =>
+                    ['BREAKFAST', 'LUNCH', 'DINNER'].indexOf(
+                      String(a.meal_type),
+                    ) -
+                    ['BREAKFAST', 'LUNCH', 'DINNER'].indexOf(
+                      String(b.meal_type),
+                    ),
+                );
+                return {
+                  ...day,
+                  day: startDay + index,
+                  meals,
+                  total_kcal: meals.reduce(
+                    (sum, meal) => sum + Number(meal.kcal),
+                    0,
+                  ),
+                  ...sumMacros(meals),
+                };
+              },
+            ),
           );
         }
       }

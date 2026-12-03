@@ -1,3 +1,5 @@
+import { localDate, dateRange, shiftDate } from '../../common/utils/local-date';
+import { planCalendar, groupMenu } from '../utils/menu-calendar';
 import {
   BadRequestException,
   Body,
@@ -129,7 +131,8 @@ export class AiController {
     const dietType = profile.diet_type ?? 'STANDARD';
     const dailyTarget = Number(profile.daily_kcal_target ?? 1800) || 1800;
 
-    const today = dto.date ?? new Date().toISOString().split('T')[0];
+    const today = dto.date ?? localDate();
+    dateRange(today, today);
     const dashboard = await this.nutritionService
       .getDailyDashboard(userId, today)
       .catch(() => null);
@@ -199,7 +202,15 @@ export class AiController {
     return {
       success: true,
       message: this.i18n.t('ai.menuOk'),
-      data: menu,
+      data: {
+        ...menu,
+        date: today,
+        meal_type: dto.meal_type ?? null,
+        meals: groupMenu(
+          menu.items as Record<string, unknown>[],
+          dto.meal_type,
+        ),
+      },
     };
   }
 
@@ -243,6 +254,7 @@ export class AiController {
       }
     }
 
+    const calendar = planCalendar(dto);
     const plan = await this.aiService
       .suggestPlan({
         userAllergies,
@@ -257,13 +269,13 @@ export class AiController {
         macroProteinG: macroProtein,
         macroCarbsG: macroCarbs,
         macroFatG: macroFat,
-        durationDays: dto.duration_days ?? 7,
+        durationDays: calendar.duration_days,
         tasteContext: await this.insights.tasteContextBlock(userId),
       })
       .catch(() =>
         fallbackPlan({
           dailyKcalTarget: Number(profile.daily_kcal_target ?? 1800),
-          durationDays: dto.duration_days ?? 7,
+          durationDays: calendar.duration_days,
           dietType: profile.diet_type ?? 'STANDARD',
           userAllergies,
         }),
@@ -272,7 +284,15 @@ export class AiController {
     return {
       success: true,
       message: this.i18n.t('ai.planOk'),
-      data: plan,
+      data: {
+        ...plan,
+        ...calendar,
+        days: (plan.days as Record<string, unknown>[]).map((day, index) => ({
+          ...day,
+          day: index + 1,
+          date: shiftDate(calendar.start_date, index),
+        })),
+      },
     };
   }
 

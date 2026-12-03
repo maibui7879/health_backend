@@ -58,7 +58,7 @@ describe('runMigrations', () => {
     const inserts = executed.filter((s) =>
       s.startsWith('INSERT INTO schema_migrations'),
     );
-    expect(inserts).toHaveLength(27);
+    expect(inserts).toHaveLength(30);
     // Repair chạy từng câu sau cùng — vẫn phải có câu vá bảng OTP.
     expect(executed.some((s) => s.includes('password_reset_otps'))).toBe(true);
   });
@@ -92,6 +92,9 @@ describe('runMigrations', () => {
       '026-notifications.sql',
       '027-mvp-health.sql',
       '028-meal-macros.sql',
+      '029-plan-check-ins.sql',
+      '030-plan-meal-states.sql',
+      '031-plan-revisions.sql',
     ];
     await runMigrations();
     const executed: string[] = query.mock.calls.map(

@@ -1,6 +1,7 @@
 import { normalizeMacros, sumMacros } from '../utils/macros';
 import {
   ForbiddenException,
+  BadRequestException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -96,6 +97,16 @@ export class NutritionService {
       if (!rows.length)
         throw new NotFoundException(this.i18n.t('nutrition.mealNotFound'));
       const meal = rows[0];
+      if (dto.items) {
+        const linked = await manager.query<{ id: string }[]>(
+          'SELECT id FROM meal_items WHERE meal_id=$1 AND plan_id IS NOT NULL',
+          [mealId],
+        );
+        if (linked.length)
+          throw new BadRequestException(
+            'Bữa check-in không hỗ trợ sửa món trực tiếp; xóa bữa và check-in lại với khối lượng mới.',
+          );
+      }
       const kcal =
         dto.items?.reduce((sum, item) => sum + item.estimated_kcal, 0) ??
         meal.meal_kcal;

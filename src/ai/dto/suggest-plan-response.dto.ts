@@ -2,6 +2,14 @@ import { MacrosDto, MacroTotalsDto } from './macros.dto';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class PlanMealDto extends MacrosDto {
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description:
+      'Estimated reference portion in grams; required to check in by weight.',
+  })
+  weight_g!: number | null;
+
   @ApiProperty({ example: 'BREAKFAST' })
   meal_type!: string;
 
@@ -53,6 +61,11 @@ export class PlanWorkoutDto {
 }
 
 export class PlanDayDto extends MacroTotalsDto {
+  @ApiProperty({ example: '2026-12-03' })
+  date!: string;
+  @ApiProperty()
+  total_kcal!: number;
+
   @ApiProperty({ example: 1 })
   day!: number;
 
@@ -67,6 +80,11 @@ export class PlanDayDto extends MacroTotalsDto {
 }
 
 export class SuggestPlanDataDto {
+  @ApiProperty({ example: '2026-12-03' })
+  start_date!: string;
+  @ApiProperty({ example: '2026-12-09' })
+  end_date!: string;
+
   @ApiProperty({ example: 7 })
   duration_days!: number;
 

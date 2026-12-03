@@ -1,3 +1,8 @@
+import { ReplanService } from '../services/replan.service';
+import { ApplyReplanDto, ReplanPreviewDto } from '../dto/replan.dto';
+import { FinishPlanMealDto, PlanMealKeyDto } from '../dto/finish-plan-meal.dto';
+import { PlanCheckInService } from '../services/plan-check-in.service';
+import { CheckInPlanDto } from '../dto/check-in-plan.dto';
 import {
   Body,
   Controller,
@@ -7,6 +12,7 @@ import {
   Post,
   Query,
   UseGuards,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import {
@@ -33,7 +39,74 @@ import { NutritionPlansService } from '../services/plans.service';
 @UseGuards(AuthGuard('jwt-access'))
 @Controller('nutrition')
 export class NutritionPlansController {
-  constructor(private readonly plansService: NutritionPlansService) {}
+  constructor(
+    private readonly plansService: NutritionPlansService,
+    private readonly checkIns: PlanCheckInService,
+    private readonly replans: ReplanService,
+  ) {}
+
+  @Post('plans/:id/replan-preview')
+  @ApiOperation({ summary: 'Xem trước điều chỉnh khẩu phần các bữa chưa ăn' })
+  replanPreview(
+    @CurrentUser('sub') userId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ReplanPreviewDto,
+  ) {
+    return this.replans.preview(userId, id, dto);
+  }
+
+  @Post('plans/:id/replan-apply')
+  @ApiOperation({ summary: 'Áp dụng bản điều chỉnh; giữ lịch sử và cùng plan' })
+  replanApply(
+    @CurrentUser('sub') userId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ApplyReplanDto,
+  ) {
+    return this.replans.apply(userId, id, dto.preview_id);
+  }
+
+  @Post('plans/:id/meals/finish')
+  @ApiOperation({ summary: 'Kết thúc bữa, không tự ghi thêm món chưa ăn' })
+  finishMeal(
+    @CurrentUser('sub') userId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: FinishPlanMealDto,
+  ) {
+    return this.checkIns.mealState(userId, id, dto, 'finish');
+  }
+
+  @Post('plans/:id/meals/reopen')
+  @ApiOperation({ summary: 'Mở lại bữa để ghi thêm món' })
+  reopenMeal(
+    @CurrentUser('sub') userId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: PlanMealKeyDto,
+  ) {
+    return this.checkIns.mealState(userId, id, dto, 'reopen');
+  }
+
+  @Get('plans/:id/meals/state')
+  @ApiOperation({ summary: 'Trạng thái bữa và đối chiếu thực ăn với kế hoạch' })
+  mealState(
+    @CurrentUser('sub') userId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() dto: PlanMealKeyDto,
+  ) {
+    return this.checkIns.mealState(userId, id, dto, 'read');
+  }
+
+  @Post('plans/:id/check-ins')
+  @ApiOperation({
+    summary: 'Check-in món trong plan theo khối lượng đã ăn (gram)',
+  })
+  @ApiResponse({ status: 409, description: 'Món đã được check-in.' })
+  checkIn(
+    @CurrentUser('sub') userId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CheckInPlanDto,
+  ) {
+    return this.checkIns.checkIn(userId, id, dto);
+  }
 
   @Post('plans')
   @ApiOperation({

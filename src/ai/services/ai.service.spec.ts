@@ -65,26 +65,102 @@ describe('AiService', () => {
     const macros = { protein_g: 20, carbs_g: 40, fat_g: 10 };
     groqCreate.mockResolvedValueOnce({
       choices: [
-        { message: { content: JSON.stringify({ items: [macros, macros] }) } },
+        {
+          message: {
+            content: JSON.stringify({
+              items: ['BREAKFAST', 'LUNCH', 'DINNER'].map((meal_type) => ({
+                ...macros,
+                meal_type,
+                estimated_kcal: 300,
+              })),
+            }),
+          },
+        },
       ],
     });
     expect(await service.suggestMenu({ kcalTarget: 600 })).toMatchObject({
-      total_protein_g: 40,
+      total_protein_g: 60,
       macros_complete: true,
     });
     groqCreate.mockResolvedValueOnce({
       choices: [
         {
           message: {
-            content: JSON.stringify({ days: [{ day: 1, meals: [macros] }] }),
+            content: JSON.stringify({
+              days: [
+                {
+                  day: 1,
+                  meals: ['BREAKFAST', 'LUNCH', 'DINNER'].map((meal_type) => ({
+                    ...macros,
+                    meal_type,
+                    kcal: 300,
+                  })),
+                },
+              ],
+            }),
           },
         },
       ],
     });
     const plan = await service.suggestPlan({ durationDays: 1 });
     expect(plan.days).toEqual([
-      expect.objectContaining({ total_protein_g: 20, macros_complete: true }),
+      expect.objectContaining({ total_protein_g: 60, macros_complete: true }),
     ]);
+  });
+
+  it('generates all 31 days in ordered chunks and rejects incomplete meals', async () => {
+    groqCreate.mockImplementation(
+      (request: { messages: { content: string }[] }) => {
+        const match = /ngày (\d+)–(\d+)/.exec(request.messages[0].content);
+        const start = Number(match?.[1]);
+        const end = Number(match?.[2]);
+        return Promise.resolve({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  days: Array.from({ length: end - start + 1 }, () => ({
+                    day: 99,
+                    meals: ['DINNER', 'BREAKFAST', 'LUNCH'].map(
+                      (meal_type) => ({
+                        meal_type,
+                        kcal: 400,
+                        protein_g: 20,
+                        carbs_g: 40,
+                        fat_g: 15,
+                      }),
+                    ),
+                  })),
+                }),
+              },
+            },
+          ],
+        });
+      },
+    );
+    const plan = await service.suggestPlan({ durationDays: 31 });
+    expect(plan.duration_days).toBe(31);
+    const days = plan.days as { day: number; meals: { meal_type: string }[] }[];
+    expect(days.map((day) => day.day)).toEqual(
+      Array.from({ length: 31 }, (_, i) => i + 1),
+    );
+    expect(days[0].meals.map((meal) => meal.meal_type)).toEqual([
+      'BREAKFAST',
+      'LUNCH',
+      'DINNER',
+    ]);
+    groqCreate.mockResolvedValueOnce({
+      choices: [
+        {
+          message: {
+            content: JSON.stringify({
+              days: [{ meals: [{ meal_type: 'LUNCH', kcal: 400 }] }],
+            }),
+          },
+        },
+      ],
+    });
+    await expect(service.suggestPlan({ durationDays: 1 })).rejects.toThrow();
   });
 
   it('should be defined', () => {
@@ -183,7 +259,21 @@ describe('AiService', () => {
 
   it('suggestPlan chèn tasteContext vào từng chunk (Phase 8)', async () => {
     groqCreate.mockResolvedValue({
-      choices: [{ message: { content: JSON.stringify({ days: [] }) } }],
+      choices: [
+        {
+          message: {
+            content: JSON.stringify({
+              days: [1, 2].map((day) => ({
+                day,
+                meals: ['BREAKFAST', 'LUNCH', 'DINNER'].map((meal_type) => ({
+                  meal_type,
+                  kcal: 300,
+                })),
+              })),
+            }),
+          },
+        },
+      ],
     });
     await service.suggestPlan({
       durationDays: 2,

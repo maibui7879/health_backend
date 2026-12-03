@@ -39,6 +39,21 @@ export class MealItem {
   @Column({ type: 'float', nullable: true })
   fat_g!: number | null;
 
+  @Column({ type: 'float', nullable: true })
+  weight_g!: number | null;
+
+  @Column({ type: 'uuid', nullable: true })
+  plan_id!: string | null;
+
+  @Column({ type: 'date', nullable: true })
+  plan_date!: string | null;
+
+  @Column({ type: 'int', nullable: true })
+  plan_meal_index!: number | null;
+
+  @Column({ type: 'int', nullable: true })
+  plan_item_index!: number | null;
+
   @Column({ type: 'boolean', default: false })
   is_allergen!: boolean;
 

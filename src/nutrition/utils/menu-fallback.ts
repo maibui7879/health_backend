@@ -124,6 +124,7 @@ export function fallbackPlan(args: {
     days: Array.from({ length: args.durationDays ?? 7 }, (_, i) => ({
       day: i + 1,
       ...sumMacros(menu.items),
+      total_kcal: menu.total_kcal,
       meals: menu.items.map((item) => ({
         meal_type: item.meal_type,
         suggestion: item.food_name_vi,

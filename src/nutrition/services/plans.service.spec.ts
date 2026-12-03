@@ -61,7 +61,7 @@ describe('NutritionPlansService', () => {
   });
 
   describe('create', () => {
-    it('abandons old actives and defaults date_to to +6 days', async () => {
+    it('abandons old actives and derives date_to from plan days', async () => {
       mockPlanRepo.update.mockResolvedValue({});
       mockPlanRepo.create.mockImplementation((v: Record<string, unknown>) => v);
       mockPlanRepo.save.mockImplementation((v: Record<string, unknown>) =>
@@ -70,7 +70,7 @@ describe('NutritionPlansService', () => {
 
       const res = await service.create('u1', {
         date_from: '2026-10-05',
-        items: [{ day: 1 }],
+        items: Array.from({ length: 31 }, (_, i) => ({ day: i + 1 })),
       });
 
       expect(mockPlanRepo.update).toHaveBeenCalledWith(
@@ -79,7 +79,7 @@ describe('NutritionPlansService', () => {
       );
       expect(res.plan).toMatchObject({
         date_from: '2026-10-05',
-        date_to: '2026-10-11',
+        date_to: '2026-11-04',
         status: PlanStatus.ACTIVE,
       });
     });

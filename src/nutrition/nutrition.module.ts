@@ -1,3 +1,5 @@
+import { ReplanService } from './services/replan.service';
+import { PlanCheckInService } from './services/plan-check-in.service';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { NotificationsModule } from '../notifications/notifications.module';
@@ -51,6 +53,8 @@ import { ModerationService } from './services/moderation.service';
   providers: [
     NutritionService,
     NutritionPlansService,
+    PlanCheckInService,
+    ReplanService,
     FoodsService,
     FavoritesService,
     SuggestService,

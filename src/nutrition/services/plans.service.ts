@@ -92,7 +92,7 @@ export class NutritionPlansService {
     const from = new Date(`${dto.date_from}T00:00:00Z`);
     const to = dto.date_to
       ? new Date(`${dto.date_to}T00:00:00Z`)
-      : new Date(from.getTime() + 6 * 86400000);
+      : new Date(from.getTime() + (dto.items.length - 1) * 86400000);
     if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) {
       throw new BadRequestException(this.i18n.t('nutrition.planBadRange'));
     }
@@ -379,6 +379,16 @@ export class NutritionPlansService {
       meal_type: m.meal_type,
       kcal: num(m.meal_kcal),
       ...sumMacros(m.items ?? []),
+      check_ins: (m.items ?? [])
+        .filter((it) => it.plan_id === plan.id)
+        .map((it) => ({
+          item_id: it.id,
+          plan_id: it.plan_id,
+          date: it.plan_date,
+          meal_index: it.plan_meal_index,
+          item_index: it.plan_item_index,
+          weight_g: it.weight_g,
+        })),
       items: (m.items ?? []).map((it) => it.food_name_vi),
     }));
     const actualKcal = actualMeals.reduce((s, m) => s + m.kcal, 0);
