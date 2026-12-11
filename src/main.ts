@@ -16,7 +16,9 @@ import { runMigrations } from './database/services/migrator';
 async function bootstrap() {
   // Tự migrate schema trước khi nhận request (fix lỗi thiếu cột/bảng
   // trên DB của bản deploy mà chưa chạy migration tay).
-  await runMigrations();
+  if (process.env.RUN_MIGRATIONS !== 'false') {
+    await runMigrations();
+  }
 
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bufferLogs: true,

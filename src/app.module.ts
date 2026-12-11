@@ -31,15 +31,25 @@ import { LegalModule } from './legal/legal.module';
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
-      useFactory: (configService: ConfigService) => ({
-        type: 'postgres',
-        url: configService.get<string>('DATABASE_URL'),
-        autoLoadEntities: true,
-        synchronize: false,
-        ssl: {
-          rejectUnauthorized: false,
-        },
-      }),
+      useFactory: (configService: ConfigService) => {
+        const poolMax = Number(configService.get<string>('DB_POOL_MAX') ?? 5);
+        return {
+          type: 'postgres' as const,
+          url: configService.get<string>('DATABASE_URL'),
+          autoLoadEntities: true,
+          synchronize: false,
+          ssl: {
+            rejectUnauthorized: false,
+          },
+          extra: {
+            max: Number.isFinite(poolMax) ? Math.max(2, Math.min(poolMax, 10)) : 5,
+            min: 0,
+            idleTimeoutMillis: 30_000,
+            connectionTimeoutMillis: 5_000,
+            keepAlive: true,
+          },
+        };
+      },
     }),
 
     // 3. Khai báo các Module nghiệp vụ
