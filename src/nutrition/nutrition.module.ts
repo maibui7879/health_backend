@@ -25,6 +25,7 @@ import { FavoritesService } from './services/favorites.service';
 import { FoodSubmission } from './entities/food-submission.entity';
 import { ModerationController } from './controllers/moderation.controller';
 import { ModerationService } from './services/moderation.service';
+import { UserFoodPreference } from '../users/entities/user-food-preference.entity';
 
 @Module({
   imports: [
@@ -38,6 +39,7 @@ import { ModerationService } from './services/moderation.service';
       Food,
       FavoriteFood,
       FoodSubmission,
+      UserFoodPreference,
     ]),
     UsersModule,
     InsightsModule,

@@ -11,6 +11,15 @@ import { User } from '../entities/user.entity';
 import { UserProfile } from '../entities/user-profile.entity';
 import { UserAllergy } from '../entities/user-allergy.entity';
 import { UserSetting } from '../entities/user-setting.entity';
+import {
+  FoodPreferenceKind,
+  UserFoodPreference,
+} from '../entities/user-food-preference.entity';
+import { Food } from '../../nutrition/entities/food.entity';
+import {
+  FoodPreferenceInputDto,
+  UpdateFoodPreferencesDto,
+} from '../dto/update-food-preferences.dto';
 import { UpdateProfileDto } from '../dto/update-profile.dto';
 import { UpdateSettingDto } from '../dto/update-setting.dto';
 import { LocalizationService } from '../../i18n/services/localization.service';
@@ -25,6 +34,10 @@ export class UsersService {
     @InjectRepository(UserAllergy) private allergyRepo: Repository<UserAllergy>,
     @InjectRepository(UserSetting)
     private settingRepo: Repository<UserSetting>,
+    @InjectRepository(UserFoodPreference)
+    private foodPreferenceRepo: Repository<UserFoodPreference>,
+    @InjectRepository(Food)
+    private foodRepo: Repository<Food>,
     private readonly i18n: LocalizationService,
   ) {}
 
@@ -35,6 +48,7 @@ export class UsersService {
         profile: true,
         setting: true,
         allergies: true,
+        food_preferences: true,
       },
     });
 
@@ -130,6 +144,85 @@ export class UsersService {
     }
 
     return { message: this.i18n.t('users.allergiesUpdated') };
+  }
+
+  async getFoodPreferences(userId: string) {
+    return this.foodPreferenceRepo.find({
+      where: { user_id: userId },
+      order: { created_at: 'DESC' },
+    });
+  }
+
+  async updateFoodPreferences(
+    userId: string,
+    dto: UpdateFoodPreferencesDto,
+  ) {
+    const isLegacyDislikeUpdate = dto.food_preferences === undefined;
+    const items: FoodPreferenceInputDto[] = dto.food_preferences ??
+      (dto.disliked_foods ?? []).map((item) => ({
+        ...item,
+        preference: FoodPreferenceKind.DISLIKE,
+      }));
+    const prepared: Array<Partial<UserFoodPreference>> = [];
+    const seen = new Set<string>();
+
+    for (const item of items) {
+      let foodId: string | null = null;
+      let foodNameVi = item.food_name_vi?.trim() ?? '';
+      let foodNameEn: string | null = null;
+      let nutrition = {
+        kcal_100g: 0,
+        protein_100g: 0,
+        carbs_100g: 0,
+        fat_100g: 0,
+      };
+
+      if (item.food_id) {
+        const food = await this.foodRepo.findOne({ where: { id: item.food_id } });
+        if (!food) {
+          throw new NotFoundException(this.i18n.t('foods.notFound'));
+        }
+        foodId = food.id;
+        foodNameVi = (food.display_name_vi || food.food_name_vi).trim();
+        foodNameEn = food.food_name_en?.trim() || null;
+        nutrition = {
+          kcal_100g: food.kcal_100g,
+          protein_100g: food.protein_100g,
+          carbs_100g: food.carbs_100g,
+          fat_100g: food.fat_100g,
+        };
+      }
+
+      if (!foodNameVi) {
+        throw new BadRequestException('food_name_vi hoặc food_id là bắt buộc.');
+      }
+
+      const nameKey = foodNameVi.toLocaleLowerCase().replace(/\s+/g, ' ');
+      if (seen.has(nameKey)) continue;
+      seen.add(nameKey);
+      prepared.push({
+        user_id: userId,
+        food_id: foodId,
+        food_name_vi: foodNameVi,
+        food_name_en: foodNameEn,
+        name_key: nameKey,
+        preference: item.preference,
+        ...nutrition,
+        note: null,
+      });
+    }
+
+    await this.foodPreferenceRepo.delete(
+      isLegacyDislikeUpdate
+        ? { user_id: userId, preference: FoodPreferenceKind.DISLIKE }
+        : { user_id: userId },
+    );
+    if (prepared.length > 0) {
+      await this.foodPreferenceRepo.save(
+        prepared.map(item => this.foodPreferenceRepo.create(item)),
+      );
+    }
+    return this.getFoodPreferences(userId);
   }
 
   async updateSettings(userId: string, dto: UpdateSettingDto) {

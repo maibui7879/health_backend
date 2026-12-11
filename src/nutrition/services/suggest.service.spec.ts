@@ -2,7 +2,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { Test, TestingModule } from '@nestjs/testing';
 import { InsightsService } from '../../insights/services/insights.service';
 import { UsersService } from '../../users/services/users.service';
-import { FavoriteFood } from '../entities/favorite-food.entity';
+import { UserFoodPreference } from '../../users/entities/user-food-preference.entity';
 import { Food } from '../entities/food.entity';
 import { Meal } from '../entities/meal.entity';
 import { NutritionPlan } from '../entities/nutrition-plan.entity';
@@ -88,7 +88,7 @@ describe('SuggestService', () => {
         { provide: getRepositoryToken(Food), useValue: mockFoodRepo },
         { provide: getRepositoryToken(Meal), useValue: mockMealRepo },
         { provide: getRepositoryToken(NutritionPlan), useValue: mockPlanRepo },
-        { provide: getRepositoryToken(FavoriteFood), useValue: mockFavRepo },
+        { provide: getRepositoryToken(UserFoodPreference), useValue: mockFavRepo },
         { provide: UsersService, useValue: mockUsersService },
         { provide: InsightsService, useValue: mockInsights },
       ],

@@ -6,6 +6,8 @@ import { User } from '../entities/user.entity';
 import { UserProfile } from '../entities/user-profile.entity';
 import { UserAllergy } from '../entities/user-allergy.entity';
 import { UserSetting } from '../entities/user-setting.entity';
+import { UserFoodPreference } from '../entities/user-food-preference.entity';
+import { Food } from '../../nutrition/entities/food.entity';
 import {
   ActivityLevel,
   GoalType,
@@ -28,6 +30,13 @@ describe('UsersService', () => {
     create: jest.fn(),
     save: jest.fn(),
   };
+  const mockFoodPreferenceRepo = {
+    find: jest.fn(),
+    delete: jest.fn(),
+    save: jest.fn(),
+    create: jest.fn((value: unknown) => value),
+  };
+  const mockFoodRepo = { findOne: jest.fn() };
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -38,6 +47,11 @@ describe('UsersService', () => {
         { provide: getRepositoryToken(UserProfile), useValue: mockProfileRepo },
         { provide: getRepositoryToken(UserAllergy), useValue: mockAllergyRepo },
         { provide: getRepositoryToken(UserSetting), useValue: mockSettingRepo },
+        {
+          provide: getRepositoryToken(UserFoodPreference),
+          useValue: mockFoodPreferenceRepo,
+        },
+        { provide: getRepositoryToken(Food), useValue: mockFoodRepo },
       ],
     }).compile();
 
@@ -61,7 +75,12 @@ describe('UsersService', () => {
 
       expect(mockUserRepo.findOne).toHaveBeenCalledWith({
         where: { id: 'user-id' },
-        relations: { profile: true, setting: true, allergies: true },
+        relations: {
+          profile: true,
+          setting: true,
+          allergies: true,
+          food_preferences: true,
+        },
       });
       expect(result).toEqual(mockUser);
     });

@@ -3,7 +3,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { Test, TestingModule } from '@nestjs/testing';
 import { localizationMockProvider } from '../../i18n/testing/localization.mock';
 import { EmbeddingsService } from '../../embeddings/services/embeddings.service';
-import { FavoriteFood } from '../entities/favorite-food.entity';
+import { UserFoodPreference } from '../../users/entities/user-food-preference.entity';
 import { Food } from '../entities/food.entity';
 import { FavoritesService } from './favorites.service';
 import { FoodsService } from './foods.service';
@@ -159,7 +159,7 @@ describe('FavoritesService', () => {
       providers: [
         FavoritesService,
         localizationMockProvider,
-        { provide: getRepositoryToken(FavoriteFood), useValue: mockFavRepo },
+        { provide: getRepositoryToken(UserFoodPreference), useValue: mockFavRepo },
         { provide: getRepositoryToken(Food), useValue: mockFoodRepo },
         insightsMockProvider,
       ],
@@ -198,7 +198,10 @@ describe('FavoritesService', () => {
 
   it('409 khi đã yêu thích món đó', async () => {
     mockFoodRepo.findOne.mockResolvedValue({ id: 'f1' });
-    mockFavRepo.findOne.mockResolvedValue({ id: 'fav1' });
+    mockFavRepo.findOne.mockResolvedValue({
+      id: 'fav1',
+      preference: 'LIKE',
+    });
 
     await expect(service.create('u1', { food_id: 'f1' })).rejects.toThrow(
       ConflictException,
@@ -213,7 +216,11 @@ describe('FavoritesService', () => {
   });
 
   it('xóa của người khác bị 403', async () => {
-    mockFavRepo.findOne.mockResolvedValue({ id: 'f1', user_id: 'other' });
+    mockFavRepo.findOne.mockResolvedValue({
+      id: 'f1',
+      user_id: 'other',
+      preference: 'LIKE',
+    });
     await expect(service.remove('u1', 'f1')).rejects.toThrow(
       'favorites.forbidden',
     );

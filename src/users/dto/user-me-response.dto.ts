@@ -149,6 +149,26 @@ export class UserAllergyResponseDto {
   created_at!: Date;
 }
 
+export class UserFoodPreferenceResponseDto {
+  @ApiProperty({ example: 'e7c6c5f8-1de1-4e3f-b8b7-0e1a1b2c3d4e' })
+  id!: string;
+
+  @ApiPropertyOptional({ nullable: true })
+  food_id!: string | null;
+
+  @ApiProperty({ example: 'Mắm tôm' })
+  food_name_vi!: string;
+
+  @ApiPropertyOptional({ nullable: true })
+  food_name_en!: string | null;
+
+  @ApiProperty({ example: 'DISLIKE' })
+  preference!: 'LIKE' | 'DISLIKE';
+
+  @ApiProperty({ example: '2026-12-11T10:15:00.000Z', format: 'date-time' })
+  created_at!: Date;
+}
+
 export class UserMeResponseDto {
   @ApiProperty({ example: 0 })
   token_version!: number;
@@ -179,6 +199,9 @@ export class UserMeResponseDto {
 
   @ApiProperty({ type: [UserAllergyResponseDto] })
   allergies!: UserAllergyResponseDto[];
+
+  @ApiProperty({ type: [UserFoodPreferenceResponseDto] })
+  food_preferences!: UserFoodPreferenceResponseDto[];
 
   @ApiProperty({ example: '2026-11-20T08:30:00.000Z', format: 'date-time' })
   created_at!: Date;

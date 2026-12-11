@@ -10,6 +10,7 @@ import {
 import type { UserAllergy } from './user-allergy.entity';
 import type { UserProfile } from './user-profile.entity';
 import type { UserSetting } from './user-setting.entity';
+import type { UserFoodPreference } from './user-food-preference.entity';
 
 export enum AuthProvider {
   LOCAL = 'LOCAL',
@@ -55,6 +56,9 @@ export class User {
 
   @OneToMany('UserAllergy', 'user', { cascade: true })
   allergies!: UserAllergy[];
+
+  @OneToMany('UserFoodPreference', 'user', { cascade: true })
+  food_preferences!: UserFoodPreference[];
 
   @CreateDateColumn()
   created_at!: Date;

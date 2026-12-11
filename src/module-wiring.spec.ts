@@ -28,6 +28,7 @@ import { Reminder } from './reminders/entities/reminder.entity';
 import { AppNotification } from './notifications/entities/notification.entity';
 import { ReportCase } from './moderation/entities/report-case.entity';
 import { UserTasteProfile } from './insights/entities/user-taste-profile.entity';
+import { UserFoodPreference } from './users/entities/user-food-preference.entity';
 import { I18nModule } from './i18n/i18n.module';
 import { EmbeddingsModule } from './embeddings/embeddings.module';
 import { ModerationModule } from './moderation/moderation.module';
@@ -69,6 +70,7 @@ const ENTITIES = [
   AppNotification,
   ReportCase,
   UserTasteProfile,
+  UserFoodPreference,
 ];
 
 // Biên dịch DI graph thật (repos mock, không cần DB).

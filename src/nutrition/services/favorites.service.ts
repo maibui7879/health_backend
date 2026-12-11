@@ -10,14 +10,17 @@ import { Repository } from 'typeorm';
 import { LocalizationService } from '../../i18n/services/localization.service';
 import { InsightsService } from '../../insights/services/insights.service';
 import { CreateFavoriteDto } from '../dto/create-favorite.dto';
-import { FavoriteFood } from '../entities/favorite-food.entity';
 import { Food } from '../entities/food.entity';
+import {
+  FoodPreferenceKind,
+  UserFoodPreference,
+} from '../../users/entities/user-food-preference.entity';
 
 @Injectable()
 export class FavoritesService {
   constructor(
-    @InjectRepository(FavoriteFood)
-    private readonly favoriteRepo: Repository<FavoriteFood>,
+    @InjectRepository(UserFoodPreference)
+    private readonly preferenceRepo: Repository<UserFoodPreference>,
     @InjectRepository(Food)
     private readonly foodRepo: Repository<Food>,
     private readonly i18n: LocalizationService,
@@ -25,8 +28,8 @@ export class FavoritesService {
   ) {}
 
   async list(userId: string) {
-    return this.favoriteRepo.find({
-      where: { user_id: userId },
+    return this.preferenceRepo.find({
+      where: { user_id: userId, preference: FoodPreferenceKind.LIKE },
       order: { created_at: 'DESC' },
     });
   }
@@ -49,10 +52,10 @@ export class FavoritesService {
       if (!food) {
         throw new NotFoundException(this.i18n.t('foods.notFound'));
       }
-      const dup = await this.favoriteRepo.findOne({
+      const existing = await this.preferenceRepo.findOne({
         where: { user_id: userId, food_id: food.id },
       });
-      if (dup) {
+      if (existing?.preference === FoodPreferenceKind.LIKE) {
         throw new ConflictException(this.i18n.t('favorites.exists'));
       }
       foodId = food.id;
@@ -70,13 +73,24 @@ export class FavoritesService {
       }
     }
 
-    const fav = this.favoriteRepo.create({
+    const nameKey = snapshot.food_name_vi.toLocaleLowerCase().replace(/\s+/g, ' ');
+    const existing = await this.preferenceRepo.findOne({
+      where: { user_id: userId, name_key: nameKey },
+    });
+    if (existing?.preference === FoodPreferenceKind.LIKE) {
+      throw new ConflictException(this.i18n.t('favorites.exists'));
+    }
+
+    const fav = this.preferenceRepo.create({
+      ...(existing ?? {}),
       user_id: userId,
       food_id: foodId,
       ...snapshot,
       note: dto.note?.trim() || null,
+      name_key: nameKey,
+      preference: FoodPreferenceKind.LIKE,
     });
-    const saved = await this.favoriteRepo.save(fav);
+    const saved = await this.preferenceRepo.save(fav);
     // Hook taste 7B (fire-and-forget).
     void this.insights.recordFavorite(userId, [
       saved.food_name_vi,
@@ -86,14 +100,14 @@ export class FavoritesService {
   }
 
   async remove(userId: string, id: string) {
-    const fav = await this.favoriteRepo.findOne({ where: { id } });
-    if (!fav) {
+    const fav = await this.preferenceRepo.findOne({ where: { id } });
+    if (!fav || fav.preference !== FoodPreferenceKind.LIKE) {
       throw new NotFoundException(this.i18n.t('favorites.notFound'));
     }
     if (fav.user_id !== userId) {
       throw new ForbiddenException(this.i18n.t('favorites.forbidden'));
     }
-    await this.favoriteRepo.remove(fav);
+    await this.preferenceRepo.remove(fav);
     return { message: this.i18n.t('favorites.deleted') };
   }
 }

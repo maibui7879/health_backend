@@ -38,9 +38,11 @@ import {
   UserMeResponseDto,
   UserProfileResponseDto,
   UserSettingResponseDto,
+  UserFoodPreferenceResponseDto,
 } from '../dto/user-me-response.dto';
 import { UsersService } from '../services/users.service';
 import { ApiResponseDto } from '../../common/response/response.dto';
+import { UpdateFoodPreferencesDto } from '../dto/update-food-preferences.dto';
 
 @ApiTags('Users')
 @ApiBearerAuth()
@@ -57,6 +59,7 @@ export class UsersController {
     UserProfileResponseDto,
     UserSettingResponseDto,
     UserAllergyResponseDto,
+    UserFoodPreferenceResponseDto,
   )
   @ApiResponse({
     status: 200,
@@ -173,6 +176,22 @@ export class UsersController {
       userId,
       updateAllergiesDto.allergies,
     );
+  }
+
+  @Get('food-preferences')
+  @ApiOperation({ summary: 'Lấy danh sách món người dùng không thích' })
+  getFoodPreferences(@CurrentUser('sub') userId: string) {
+    return this.usersService.getFoodPreferences(userId);
+  }
+
+  @Put('food-preferences')
+  @ApiOperation({ summary: 'Cập nhật danh sách món người dùng không thích' })
+  @ApiBody({ type: UpdateFoodPreferencesDto })
+  updateFoodPreferences(
+    @CurrentUser('sub') userId: string,
+    @Body() dto: UpdateFoodPreferencesDto,
+  ) {
+    return this.usersService.updateFoodPreferences(userId, dto);
   }
 
   @Put('settings')

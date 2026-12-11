@@ -5,8 +5,11 @@ import { InsightsService } from '../../insights/services/insights.service';
 import { tokenizeTaste } from '../../insights/utils/taste-tokenizer';
 import { UsersService } from '../../users/services/users.service';
 import { SuggestQueryDto } from '../dto/suggest-query.dto';
-import { FavoriteFood } from '../entities/favorite-food.entity';
 import { Food } from '../entities/food.entity';
+import {
+  FoodPreferenceKind,
+  UserFoodPreference,
+} from '../../users/entities/user-food-preference.entity';
 import { Meal } from '../entities/meal.entity';
 import { NutritionPlan, PlanStatus } from '../entities/nutrition-plan.entity';
 
@@ -142,8 +145,8 @@ export class SuggestService {
     private readonly mealRepo: Repository<Meal>,
     @InjectRepository(NutritionPlan)
     private readonly planRepo: Repository<NutritionPlan>,
-    @InjectRepository(FavoriteFood)
-    private readonly favRepo: Repository<FavoriteFood>,
+    @InjectRepository(UserFoodPreference)
+    private readonly preferenceRepo: Repository<UserFoodPreference>,
     private readonly usersService: UsersService,
     private readonly insights: InsightsService,
   ) {}
@@ -168,9 +171,27 @@ export class SuggestService {
       ),
     );
     const vegan = diet === 'VEGAN';
+    const explicitDislikedIds = new Set(
+      ((me?.food_preferences ?? []) as { food_id?: string | null; preference?: string }[])
+        .filter((p) => p.preference === FoodPreferenceKind.DISLIKE && p.food_id)
+        .map((p) => p.food_id as string),
+    );
+    const explicitDislikedNames = new Set(
+      ((me?.food_preferences ?? []) as { food_name_vi?: string; preference?: string }[])
+        .filter((p) => p.preference === FoodPreferenceKind.DISLIKE)
+        .map((p) => (p.food_name_vi ?? '').trim().toLocaleLowerCase().replace(/\s+/g, ' ')),
+    );
 
     // Lọc cứng: dị ứng + VEGAN (ràng buộc explicit, gu không được ghi đè).
     const candidates = foods.filter((f) => {
+      if (
+        explicitDislikedIds.has(f.id) ||
+        explicitDislikedNames.has(
+          (f.display_name_vi || f.food_name_vi).trim().toLocaleLowerCase().replace(/\s+/g, ' '),
+        )
+      ) {
+        return false;
+      }
       const tokens = tokenizeTaste(
         `${f.food_name_vi ?? ''} ${f.food_name_en ?? ''}`,
       );
@@ -269,7 +290,9 @@ export class SuggestService {
       };
     }
     const [favs, eaten] = await Promise.all([
-      this.favRepo.find({ where: { user_id: userId } }),
+      this.preferenceRepo.find({
+        where: { user_id: userId, preference: FoodPreferenceKind.LIKE },
+      }),
       this.recentEatenNames(userId),
     ]);
     const favIds = favs
