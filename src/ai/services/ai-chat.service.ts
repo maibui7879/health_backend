@@ -109,18 +109,19 @@ export class AiChatService {
         conv.id,
         dto.message.trim(),
       );
-      await this.persistTrace(userId, conv.id, trace);
-      await this.saveMessage(
-        userId,
-        conv.id,
-        'assistant',
-        reply,
-        null,
-        tokensUsed,
-      );
-      await this.touchConversation(conv.id);
-
-      const goalType = await this.getGoalType(userId);
+      const [, , , goalType] = await Promise.all([
+        this.persistTrace(userId, conv.id, trace),
+        this.saveMessage(
+          userId,
+          conv.id,
+          'assistant',
+          reply,
+          null,
+          tokensUsed,
+        ),
+        this.touchConversation(conv.id),
+        this.getGoalType(userId),
+      ]);
       const lang = this.i18n.lang();
       return {
         conversation_id: conv.id,
@@ -402,9 +403,12 @@ export class AiChatService {
             : 'Không có dị ứng ghi nhận.';
       const diet = this.pv(profile, 'diet_type') || 'STANDARD';
 
-      const dashboard = await this.nutritionService
-        .getDailyDashboard(userId, today)
-        .catch(() => null);
+      const [dashboard, macroTargets] = await Promise.all([
+        this.nutritionService
+          .getDailyDashboard(userId, today)
+          .catch(() => null),
+        this.nutritionService.getMacroTargets(userId).catch(() => null),
+      ]);
       const consumed = this.num(dashboard?.total_kcal, 0);
       const target = this.num(profile.daily_kcal_target, 1800);
       const remaining = Math.max(0, target - consumed);
@@ -416,9 +420,8 @@ export class AiChatService {
 
       let macroLine = '';
       try {
-        const t = (await this.nutritionService.getMacroTargets(
-          userId,
-        )) as unknown as Record<string, unknown>;
+        const t = macroTargets as unknown as Record<string, unknown> | null;
+        if (!t) throw new Error('macro targets unavailable');
         const p = this.num(t.target_protein_g, 0);
         const c = this.num(t.target_carbs_g, 0);
         const f = this.num(t.target_fat_g, 0);
