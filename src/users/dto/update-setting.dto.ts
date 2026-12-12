@@ -63,6 +63,27 @@ export class UpdateSettingDto {
   meal_times?: Record<string, string>;
 
   @ApiPropertyOptional({
+    example: {
+      wake_time: '06:30',
+      sleep_time: '23:00',
+      work_start_time: '08:00',
+      work_end_time: '17:30',
+      work_days: [1, 2, 3, 4, 5],
+      workout_preference: 'AFTER_WORK',
+    },
+  })
+  @IsOptional()
+  @IsObject()
+  schedule_preferences?: {
+    wake_time?: string;
+    sleep_time?: string;
+    work_start_time?: string | null;
+    work_end_time?: string | null;
+    work_days?: number[];
+    workout_preference?: 'AUTO' | 'BEFORE_WORK' | 'LUNCH' | 'AFTER_WORK' | 'EVENING';
+  };
+
+  @ApiPropertyOptional({
     example: 'en',
     description: 'Ngôn ngữ hiển thị: vi | en',
   })

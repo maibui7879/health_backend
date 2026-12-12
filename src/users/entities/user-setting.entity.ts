@@ -46,6 +46,16 @@ export class UserSetting {
   @Column({ type: 'jsonb', nullable: true })
   meal_times!: any;
 
+  @Column({ type: 'jsonb', nullable: true })
+  schedule_preferences!: {
+    wake_time?: string;
+    sleep_time?: string;
+    work_start_time?: string | null;
+    work_end_time?: string | null;
+    work_days?: number[];
+    workout_preference?: 'AUTO' | 'BEFORE_WORK' | 'LUNCH' | 'AFTER_WORK' | 'EVENING';
+  } | null;
+
   @Column({ type: 'varchar', length: 5, nullable: true, default: 'vi' })
   locale!: string | null;
 

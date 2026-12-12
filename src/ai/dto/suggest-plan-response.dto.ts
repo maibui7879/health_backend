@@ -18,6 +18,9 @@ export class PlanMealDto extends MacrosDto {
 
   @ApiProperty({ example: 380 })
   kcal!: number;
+
+  @ApiPropertyOptional({ example: '07:30' })
+  scheduled_time?: string;
 }
 
 export class PlanExerciseDto {
@@ -58,6 +61,35 @@ export class PlanWorkoutDto {
 
   @ApiPropertyOptional({ example: 'Uống nước giữa các hiệp' })
   note?: string;
+
+  @ApiPropertyOptional({ example: '18:00' })
+  scheduled_time?: string;
+
+  @ApiPropertyOptional({ example: '18:00' })
+  start_time?: string;
+
+  @ApiPropertyOptional({ example: '18:45' })
+  end_time?: string;
+
+  @ApiPropertyOptional({ example: 'Ngoài giờ làm' })
+  schedule_reason?: string;
+}
+
+export class PlanScheduleEntryDto {
+  @ApiProperty({ enum: ['MEAL', 'WORKOUT'] })
+  type!: 'MEAL' | 'WORKOUT';
+
+  @ApiProperty()
+  key!: string;
+
+  @ApiProperty()
+  title!: string;
+
+  @ApiProperty({ example: '18:00' })
+  start_time!: string;
+
+  @ApiProperty({ example: '18:45' })
+  end_time!: string;
 }
 
 export class PlanDayDto extends MacroTotalsDto {
@@ -77,6 +109,12 @@ export class PlanDayDto extends MacroTotalsDto {
 
   @ApiPropertyOptional({ example: 'Ngủ đủ 7 tiếng để phục hồi cơ' })
   tip?: string;
+
+  @ApiPropertyOptional()
+  is_workday?: boolean;
+
+  @ApiPropertyOptional({ type: [PlanScheduleEntryDto] })
+  schedule?: PlanScheduleEntryDto[];
 }
 
 export class SuggestPlanDataDto {

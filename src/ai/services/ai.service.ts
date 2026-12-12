@@ -15,6 +15,7 @@ import { LocalizationService } from '../../i18n/services/localization.service';
 import { aiLanguageLine } from '../prompts/ai-chat.system';
 import { ExerciseTemplate } from '../../workout/entities/exercise-template.entity';
 import { ActivityType } from '../../workout/entities/workout.entity';
+import { applyPlanSchedule, SchedulePreferences } from '../utils/plan-schedule';
 
 @Injectable()
 export class AiService {
@@ -376,6 +377,9 @@ export class AiService {
     macroFatG?: number;
     durationDays?: number;
     tasteContext?: string;
+    startDate?: string;
+    mealTimes?: Record<string, string> | null;
+    schedulePreferences?: SchedulePreferences | null;
   }): Promise<Record<string, unknown>> {
     const {
       userAllergies = [],
@@ -392,6 +396,9 @@ export class AiService {
       macroFatG,
       durationDays = 7,
       tasteContext = '',
+      startDate,
+      mealTimes,
+      schedulePreferences,
     } = args;
     const langLine = aiLanguageLine(this.i18n.lang());
     // Groq tier on_demand giới hạn OTPM 1000 cho qwen/qwen3.8-27b,
@@ -432,6 +439,7 @@ export class AiService {
         macroProteinG && macroCarbsG && macroFatG
           ? `Macro/ngày: đạm ${macroProteinG}g, bột ${macroCarbsG}g, béo ${macroFatG}g.`
           : '';
+      const scheduleLine = `Khung giờ sinh hoạt: thức ${schedulePreferences?.wake_time ?? '06:30'}, ngủ ${schedulePreferences?.sleep_time ?? '23:00'}, làm việc ${schedulePreferences?.work_start_time && schedulePreferences?.work_end_time ? `${schedulePreferences.work_start_time}-${schedulePreferences.work_end_time}` : 'không cố định'}, ngày làm ${schedulePreferences?.work_days?.join(',') ?? '1,2,3,4,5'}, ưu tiên tập ${schedulePreferences?.workout_preference ?? 'AUTO'}.`;
 
       const allDays: unknown[] = [];
       let goalSummary = '';
@@ -443,12 +451,13 @@ export class AiService {
         const prompt = `
 Bạn là HLV dinh dưỡng. Người dùng: ${who}.
 ${allergyContext} Chế độ: ${dietType}. Kcal: ${dailyKcalTarget}/ngày. ${macroLine}
+${scheduleLine}
 ${tasteContext.trim()}
-Lập kế hoạch cho ngày ${startDay}–${startDay + chunkSize - 1} (tổng ${chunkSize} ngày). Mỗi ngày chỉ 3 bữa (sáng/trưa/tối) + 1 buổi tập. CỰC NGẮN GỌN, tên món Việt ≤6 từ, tip ≤10 từ.
+Lập kế hoạch cho ngày ${startDay}–${startDay + chunkSize - 1} (tổng ${chunkSize} ngày). Mỗi ngày chỉ 3 bữa (sáng/trưa/tối); workout chỉ 3–4 buổi/tuần, các ngày còn lại trả workout null và xem là ngày hồi phục. Xếp giờ meal/workout thực tế theo khung giờ trên; tuyệt đối không xếp workout vào giờ làm, không xếp ngoài giờ thức/ngủ. Trả scheduled_time cho meal và scheduled_time/start_time/end_time cho workout (HH:mm). CỰC NGẮN GỌN, tên món Việt ≤6 từ, tip ≤10 từ.
 ${workoutCatalog ? `Chỉ được chọn bài tập từ catalog sau (code|activity_type|name|default_minutes): ${workoutCatalog}. Trả thêm template_code đúng y nguyên code đã chọn; không tự bịa bài tập hoặc video.` : 'Không có catalog bài tập, chỉ trả workout activity dạng mô tả và không khẳng định đây là bài đã được xác minh.'}
 Mỗi bữa phải có weight_g là số gram khẩu phần gốc ước tính lớn hơn 0. Mỗi bữa trả protein_g, carbs_g, fat_g (gram) theo khẩu phần đề xuất, cùng khẩu phần với kcal; số không âm hoặc null nếu không xác định.
 BẮT BUỘC chỉ trả JSON, không văn bản khác:
-{"goal_summary":"1 câu","estimated_weeks":0,"days":[{"day":${startDay},"meals":[{"meal_type":"BREAKFAST","suggestion":"Tên món","weight_g":0,"kcal":0,"protein_g":0,"carbs_g":0,"fat_g":0}],"workout":{"template_code":"CATALOG_CODE","activity":"Tên bài","duration_minutes":0,"note":"≤8 từ"},"tip":"≤10 từ"}]}
+{"goal_summary":"1 câu","estimated_weeks":0,"days":[{"day":${startDay},"meals":[{"meal_type":"BREAKFAST","suggestion":"Tên món","scheduled_time":"07:30","weight_g":0,"kcal":0,"protein_g":0,"carbs_g":0,"fat_g":0}],"workout":{"template_code":"CATALOG_CODE","activity":"Tên bài","duration_minutes":0,"scheduled_time":"18:00","start_time":"18:00","end_time":"18:30","note":"≤8 từ"},"tip":"≤10 từ"}]}
 ${langLine}
 			`;
 
@@ -545,11 +554,16 @@ ${langLine}
         }
       }
 
+      const scheduledDays = applyPlanSchedule(allDays as Record<string, any>[], {
+        startDate,
+        mealTimes,
+        preferences: schedulePreferences,
+      });
       return {
         duration_days: totalDays,
         goal_summary: goalSummary || 'Kế hoạch ăn uống + luyện tập.',
         estimated_weeks: estimatedWeeks || 0,
-        days: allDays.slice(0, totalDays),
+        days: scheduledDays.slice(0, totalDays),
       };
     } catch (error) {
       this.logger.error('Lỗi khi gợi ý kế hoạch:', error);

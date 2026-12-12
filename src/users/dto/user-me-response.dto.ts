@@ -128,6 +128,16 @@ export class UserSettingResponseDto {
   })
   meal_times!: Record<string, string> | null;
 
+  @ApiPropertyOptional({ nullable: true })
+  schedule_preferences!: {
+    wake_time?: string;
+    sleep_time?: string;
+    work_start_time?: string | null;
+    work_end_time?: string | null;
+    work_days?: number[];
+    workout_preference?: string;
+  } | null;
+
   @ApiPropertyOptional({ example: 'vi', nullable: true })
   locale!: string | null;
 

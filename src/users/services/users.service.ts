@@ -256,6 +256,25 @@ export class UsersService {
       throw new BadRequestException('Giờ ăn không hợp lệ.');
     }
 
+    if (dto.schedule_preferences) {
+      const schedule = dto.schedule_preferences;
+      const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
+      const timeKeys = ['wake_time', 'sleep_time', 'work_start_time', 'work_end_time'] as const;
+      if (timeKeys.some((key) => schedule[key] != null && !timePattern.test(String(schedule[key])))) {
+        throw new BadRequestException('Khung giờ sinh hoạt không hợp lệ.');
+      }
+      if (schedule.work_days && (
+        !Array.isArray(schedule.work_days) ||
+        schedule.work_days.some((day) => !Number.isInteger(day) || day < 1 || day > 7)
+      )) {
+        throw new BadRequestException('Ngày làm việc không hợp lệ.');
+      }
+      const preferences = ['AUTO', 'BEFORE_WORK', 'LUNCH', 'AFTER_WORK', 'EVENING'];
+      if (schedule.workout_preference && !preferences.includes(schedule.workout_preference)) {
+        throw new BadRequestException('Ưu tiên giờ tập không hợp lệ.');
+      }
+    }
+
     return this.settingRepo.save(setting);
   }
 
@@ -279,6 +298,14 @@ export class UsersService {
         show_workout: true,
         water_start_time: '11:00',
         water_end_time: '20:30',
+        schedule_preferences: {
+          wake_time: '06:30',
+          sleep_time: '23:00',
+          work_start_time: null,
+          work_end_time: null,
+          work_days: [1, 2, 3, 4, 5],
+          workout_preference: 'AUTO',
+        },
       }
     );
   }

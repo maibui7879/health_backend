@@ -42,6 +42,7 @@ import {
   fallbackPlan,
 } from '../../nutrition/utils/menu-fallback';
 import { UserProfile } from '../../users/entities/user-profile.entity';
+import { applyPlanSchedule } from '../utils/plan-schedule';
 
 @ApiTags('AI')
 @ApiBearerAuth()
@@ -270,6 +271,9 @@ export class AiController {
         macroCarbsG: macroCarbs,
         macroFatG: macroFat,
         durationDays: calendar.duration_days,
+        startDate: calendar.start_date,
+        mealTimes: user.setting?.meal_times ?? null,
+        schedulePreferences: user.setting?.schedule_preferences ?? null,
         tasteContext: await this.insights.tasteContextBlock(userId),
       })
       .catch(() =>
@@ -284,14 +288,22 @@ export class AiController {
       rawPlan,
       profile.goal_type ?? 'MAINTAIN',
     );
+    const scheduledPlan = {
+      ...plan,
+      days: applyPlanSchedule(plan.days as Record<string, any>[], {
+        startDate: calendar.start_date,
+        mealTimes: user.setting?.meal_times ?? null,
+        preferences: user.setting?.schedule_preferences ?? null,
+      }),
+    };
 
     return {
       success: true,
       message: this.i18n.t('ai.planOk'),
       data: {
-        ...plan,
+        ...scheduledPlan,
         ...calendar,
-        days: (plan.days as Record<string, unknown>[]).map((day, index) => ({
+        days: (scheduledPlan.days as Record<string, unknown>[]).map((day, index) => ({
           ...day,
           day: index + 1,
           date: shiftDate(calendar.start_date, index),
