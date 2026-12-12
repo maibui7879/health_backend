@@ -502,8 +502,13 @@ export class AiChatService {
     trace: ToolTraceStep[];
   }> {
     const lang = this.i18n.lang();
-    const ctx = await this.buildContext(userId);
-    const systemPrompt = buildSystemPrompt(ctx, lang);
+    const [ctx, hasAssistantReply] = await Promise.all([
+      this.buildContext(userId),
+      this.msgRepo.exists({
+        where: { conversation_id: conversationId, role: 'assistant' },
+      }),
+    ]);
+    const systemPrompt = buildSystemPrompt(ctx, lang, hasAssistantReply);
     const history = await this.loadHistory(conversationId, CHAT_HISTORY_LIMIT);
 
     const messages: ChatMessageParam[] = [
@@ -557,7 +562,10 @@ export class AiChatService {
 
       const toolCalls = choice.tool_calls;
       if (!toolCalls?.length) {
-        const reply = (choice.content ?? '').trim();
+        const reply = this.removeRepeatedGreeting(
+          (choice.content ?? '').trim(),
+          hasAssistantReply,
+        );
         if (!reply)
           throw new InternalServerErrorException(this.i18n.t('ai.emptyReply'));
         return { reply, tokensUsed, trace };
@@ -595,11 +603,27 @@ export class AiChatService {
       temperature: 0.4,
       max_tokens: CHAT_MAX_TOKENS,
     });
-    const reply = (final.choices[0]?.message?.content ?? '').trim();
+    const reply = this.removeRepeatedGreeting(
+      (final.choices[0]?.message?.content ?? '').trim(),
+      hasAssistantReply,
+    );
     if (!reply)
       throw new InternalServerErrorException(this.i18n.t('ai.emptyReply'));
     tokensUsed = final.usage?.total_tokens ?? tokensUsed;
     return { reply, tokensUsed, trace };
+  }
+
+  private removeRepeatedGreeting(reply: string, hasAssistantReply: boolean) {
+    if (!hasAssistantReply) return reply;
+
+    // Prompt là hướng dẫn mềm; lớp này đảm bảo conversation không bị chào lại
+    // ngay cả khi model bỏ qua rule sau nhiều lượt hoặc sau tool call.
+    return reply
+      .replace(
+        /^\s*(?:xin\s+chào|chào|hello|hi|alo)\b[^.!?,\n]{0,100}[!.,?:]?\s*/iu,
+        '',
+      )
+      .trim();
   }
 
   private parseToolArgs(raw: unknown): Record<string, unknown> {

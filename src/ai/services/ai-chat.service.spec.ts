@@ -19,6 +19,7 @@ import { insightsMock, insightsMockProvider } from '../../insights/testing/insig
 describe('AiChatService', () => {
   let service: AiChatService;
   const msgFind = jest.fn();
+  const msgExists = jest.fn().mockResolvedValue(false);
   const msgCreate = jest.fn((v: unknown) => v);
   const msgSave = jest.fn((v: unknown) => Promise.resolve({ id: 'm1', ...v }));
   const convCreate = jest.fn((v: unknown) => v);
@@ -53,6 +54,7 @@ describe('AiChatService', () => {
             create: msgCreate,
             save: msgSave,
             find: msgFind.mockResolvedValue([]),
+            exists: msgExists,
             query: jest.fn().mockResolvedValue([]),
           },
         },
