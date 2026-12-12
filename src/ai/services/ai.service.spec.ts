@@ -1,9 +1,11 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { getRepositoryToken } from '@nestjs/typeorm';
 import { ConfigService } from '@nestjs/config';
 import { AiService } from './ai.service';
 import { localizationMockProvider } from '../../i18n/testing/localization.mock';
 import { NutritionPlansService } from '../../nutrition/services/plans.service';
 import { UsersService } from '../../users/services/users.service';
+import { ExerciseTemplate } from '../../workout/entities/exercise-template.entity';
 
 describe('AiService', () => {
   let service: AiService;
@@ -23,6 +25,7 @@ describe('AiService', () => {
         },
         { provide: NutritionPlansService, useValue: {} },
         { provide: UsersService, useValue: {} },
+        { provide: getRepositoryToken(ExerciseTemplate), useValue: { find: jest.fn().mockResolvedValue([]) } },
       ],
     }).compile();
 

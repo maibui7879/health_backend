@@ -2,6 +2,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { Test, TestingModule } from '@nestjs/testing';
 import { InsightsService } from '../../insights/services/insights.service';
 import { ActivityType, Workout } from '../entities/workout.entity';
+import { ExerciseTemplate } from '../entities/exercise-template.entity';
 import { SuggestWorkoutService } from './suggest-workout.service';
 
 function isoDaysAgo(n: number): string {
@@ -29,6 +30,7 @@ describe('SuggestWorkoutService', () => {
   let service: SuggestWorkoutService;
 
   const mockWorkoutRepo = { find: jest.fn() };
+  const mockTemplateRepo = { find: jest.fn().mockResolvedValue([]) };
   const mockInsights = {
     getProfile: jest.fn(() =>
       Promise.resolve({
@@ -49,6 +51,7 @@ describe('SuggestWorkoutService', () => {
       providers: [
         SuggestWorkoutService,
         { provide: getRepositoryToken(Workout), useValue: mockWorkoutRepo },
+        { provide: getRepositoryToken(ExerciseTemplate), useValue: mockTemplateRepo },
         { provide: InsightsService, useValue: mockInsights },
       ],
     }).compile();

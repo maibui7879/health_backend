@@ -6,6 +6,7 @@ import { NutritionModule } from '../nutrition/nutrition.module';
 import { DailyLog } from '../tracking/entities/daily-log.entity';
 import { UsersModule } from '../users/users.module';
 import { Workout } from '../workout/entities/workout.entity';
+import { ExerciseTemplate } from '../workout/entities/exercise-template.entity';
 import { AiChatController } from './controllers/ai-chat.controller';
 import { AiChatService } from './services/ai-chat.service';
 import { AiController } from './controllers/ai.controller';
@@ -19,7 +20,13 @@ import { AiMessage } from './entities/ai-message.entity';
     UsersModule,
     NutritionModule,
     InsightsModule,
-    TypeOrmModule.forFeature([AiConversation, AiMessage, DailyLog, Workout]),
+    TypeOrmModule.forFeature([
+      AiConversation,
+      AiMessage,
+      DailyLog,
+      Workout,
+      ExerciseTemplate,
+    ]),
   ],
   controllers: [AiController, AiChatController],
   providers: [AiService, AiChatService],

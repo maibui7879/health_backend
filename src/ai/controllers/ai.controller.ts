@@ -255,7 +255,7 @@ export class AiController {
     }
 
     const calendar = planCalendar(dto);
-    const plan = await this.aiService
+    const rawPlan = await this.aiService
       .suggestPlan({
         userAllergies,
         dietType: profile.diet_type ?? 'STANDARD',
@@ -280,6 +280,10 @@ export class AiController {
           userAllergies,
         }),
       );
+    const plan = await this.aiService.attachWorkoutTemplates(
+      rawPlan,
+      profile.goal_type ?? 'MAINTAIN',
+    );
 
     return {
       success: true,

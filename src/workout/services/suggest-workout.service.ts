@@ -4,6 +4,7 @@ import { Repository } from 'typeorm';
 import { InsightsService } from '../../insights/services/insights.service';
 import { SuggestWorkoutQueryDto } from '../dto/suggest-workout-query.dto';
 import { ActivityType, Workout } from '../entities/workout.entity';
+import { ExerciseTemplate } from '../entities/exercise-template.entity';
 
 // Gợi ý buổi tập bằng rule thuần (Phase 7D) — 0 token, 0 gọi AI.
 // score = rotation_fit (nhóm cơ tươi) + taste (gu ngầm) [+ nghỉ khi streak]
@@ -30,6 +31,10 @@ export type WorkoutSuggestReason = { code: string; tags?: string[] };
 
 export type WorkoutSuggestion = {
   activity_type: ActivityType | 'REST';
+  template_id?: string;
+  template_code?: string;
+  name_vi?: string;
+  demo_video_url?: string | null;
   rest: boolean;
   duration_minutes: number;
   muscle_groups: string[];
@@ -50,6 +55,8 @@ export class SuggestWorkoutService {
   constructor(
     @InjectRepository(Workout)
     private readonly workoutRepo: Repository<Workout>,
+    @InjectRepository(ExerciseTemplate)
+    private readonly templateRepo: Repository<ExerciseTemplate>,
     private readonly insights: InsightsService,
   ) {}
 
@@ -67,6 +74,10 @@ export class SuggestWorkoutService {
     const history = await this.workoutRepo.find({
       where: { user_id: userId },
       order: { date: 'DESC' },
+    });
+    const templates = await this.templateRepo.find({
+      where: { is_active: true },
+      order: { code: 'ASC' },
     });
     const recent = history.filter((w) => w.date >= toISODate(since));
 
@@ -98,6 +109,9 @@ export class SuggestWorkoutService {
       Object.keys(MUSCLES) as ActivityType[]
     ).map((activity) => {
       const groups = MUSCLES[activity] ?? [];
+      const activityTemplates = templates.filter(
+        (template) => template.activity_type === activity,
+      );
       const fresh = groups.filter((g) => !yesterdayGroups.has(g));
       const rotation = Math.min(fresh.length, 2);
       const tasteScore =
@@ -119,6 +133,14 @@ export class SuggestWorkoutService {
 
       return {
         activity_type: activity,
+        ...(activityTemplates.length
+          ? {
+              template_id: activityTemplates[0].id,
+              template_code: activityTemplates[0].code,
+              name_vi: activityTemplates[0].name_vi,
+              demo_video_url: activityTemplates[0].demo_video_url,
+            }
+          : {}),
         rest: false,
         duration_minutes: duration,
         muscle_groups: groups,

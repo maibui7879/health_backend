@@ -12,7 +12,12 @@ import { dateRange, localDate } from '../../common/utils/local-date';
 import { UsersService } from '../../users/services/users.service';
 import { ReplanPreviewDto } from '../dto/replan.dto';
 import { NutritionPlan, PlanStatus } from '../entities/nutrition-plan.entity';
-import { adjustRemaining, ReplanDay, ReplanState } from '../utils/replan';
+import {
+  adjustRemaining,
+  ReplanDay,
+  ReplanState,
+  ReplanWorkoutActual,
+} from '../utils/replan';
 
 @Injectable()
 export class ReplanService {
@@ -50,6 +55,14 @@ export class ReplanService {
       `SELECT to_char(date,'YYYY-MM-DD') AS date,meal_index,status FROM plan_meal_states WHERE plan_id=$1 ORDER BY date,meal_index`,
       [id],
     );
+    const workoutActual = await manager.query<ReplanWorkoutActual[]>(
+      `SELECT date::text AS date, COALESCE(SUM(burned_kcal), 0)::float AS burned_kcal
+       FROM workouts
+       WHERE user_id=$1 AND date BETWEEN $2 AND $3
+       GROUP BY date
+       ORDER BY date`,
+      [userId, plan.date_from, plan.date_to],
+    );
     const me = await this.users.getMe(userId);
     const target = Number(me.profile?.daily_kcal_target);
     const fingerprint = createHash('sha256')
@@ -57,7 +70,7 @@ export class ReplanService {
         JSON.stringify({ plan, diary, states, target, today: localDate() }),
       )
       .digest('hex');
-    return { plan, diary, states, target, fingerprint };
+    return { plan, diary, states, target, workoutActual, fingerprint };
   }
 
   async preview(userId: string, id: string, dto: ReplanPreviewDto) {
@@ -65,7 +78,7 @@ export class ReplanService {
     if (dto.date < localDate())
       throw new BadRequestException('Chỉ điều chỉnh từ hôm nay trở đi.');
     return this.plans.manager.transaction('SERIALIZABLE', async (manager) => {
-      const { plan, diary, states, target, fingerprint } = await this.context(
+      const { plan, diary, states, target, workoutActual, fingerprint } = await this.context(
         manager,
         userId,
         id,
@@ -79,6 +92,7 @@ export class ReplanService {
         diary,
         states,
         target,
+        workoutActual,
       );
       const after = {
         ...result,

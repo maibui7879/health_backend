@@ -13,6 +13,10 @@ export interface ReplanActual {
   meal_type: string;
   kcal: number;
 }
+export interface ReplanWorkoutActual {
+  date: string;
+  burned_kcal: number;
+}
 export interface ReplanState {
   date: string;
   meal_index: number;
@@ -26,6 +30,7 @@ export function adjustRemaining(
   actual: ReplanActual[],
   states: ReplanState[],
   target: number,
+  workoutActual: ReplanWorkoutActual[] = [],
 ) {
   const days = structuredClone(items);
   const index = Math.round(
@@ -35,7 +40,12 @@ export function adjustRemaining(
     throw new BadRequestException('Không tìm thấy bữa bắt đầu điều chỉnh.');
   if (!Number.isFinite(target) || target <= 0)
     throw new BadRequestException('Thiếu mục tiêu kcal/ngày.');
-  const warnings = ['PORTION_ADJUSTMENT_ONLY', 'DIARY_MAY_BE_INCOMPLETE'];
+  const warnings = [
+    'PORTION_ADJUSTMENT_ONLY',
+    'DIARY_MAY_BE_INCOMPLETE',
+    'WORKOUT_NOT_REPLANNED',
+    'TDEE_ACTIVITY_ALREADY_INCLUDED',
+  ];
   const kcalOf = (meal: Portion) => {
     const parts = Array.isArray(meal.items)
       ? (meal.items as Portion[])
@@ -165,6 +175,11 @@ export function adjustRemaining(
       observed_excess_kcal: Math.round(excess),
       estimated_reduction_kcal: Math.round(reduction),
       changed_meals: changed,
+      workout_replanned: false,
+      workout_burned_kcal: Math.round(
+        workoutActual.reduce((sum, item) => sum + Math.max(0, item.burned_kcal), 0),
+      ),
+      calorie_model: 'PROFILE_TDEE_INCLUDES_ACTIVITY',
     },
     warnings: [...new Set(warnings)],
   };

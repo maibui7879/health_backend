@@ -9,8 +9,12 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Groq from 'groq-sdk';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
 import { LocalizationService } from '../../i18n/services/localization.service';
 import { aiLanguageLine } from '../prompts/ai-chat.system';
+import { ExerciseTemplate } from '../../workout/entities/exercise-template.entity';
+import { ActivityType } from '../../workout/entities/workout.entity';
 
 @Injectable()
 export class AiService {
@@ -20,10 +24,103 @@ export class AiService {
   constructor(
     private configService: ConfigService,
     private readonly i18n: LocalizationService,
+    @InjectRepository(ExerciseTemplate)
+    private readonly exerciseTemplateRepo: Repository<ExerciseTemplate>,
   ) {
     this.groq = new Groq({
       apiKey: this.configService.get<string>('GROQ_API_KEY'),
     });
+  }
+
+  private async activeExerciseTemplates() {
+    return this.exerciseTemplateRepo.find({
+      where: { is_active: true },
+      order: { code: 'ASC' },
+    });
+  }
+
+  private pickExerciseTemplate(
+    workout: Record<string, unknown> | undefined,
+    templates: ExerciseTemplate[],
+    goalType: string,
+    dayIndex: number,
+  ) {
+    if (!templates.length) return null;
+    const requestedCode = String(
+      workout?.template_code ?? workout?.code ?? '',
+    ).trim().toLowerCase();
+    const requestedActivity = String(
+      workout?.activity_type ?? workout?.activity ?? '',
+    ).trim().toUpperCase();
+    const byCode = templates.find(
+      (template) => template.code.toLowerCase() === requestedCode,
+    );
+    if (byCode) return byCode;
+    const byActivity = templates.filter(
+      (template) => template.activity_type === requestedActivity,
+    );
+    if (byActivity.length) return byActivity[dayIndex % byActivity.length];
+    const preferred =
+      goalType === 'GAIN_MUSCLE'
+        ? ActivityType.WEIGHT_LIFTING
+        : goalType === 'LOSE_WEIGHT'
+          ? ActivityType.CARDIO
+          : ActivityType.YOGA;
+    const byGoal = templates.filter(
+      (template) => template.activity_type === preferred,
+    );
+    return (byGoal.length ? byGoal : templates)[dayIndex % (byGoal.length || templates.length)];
+  }
+
+  private normalizePlanWorkout(
+    workout: Record<string, unknown> | undefined,
+    template: ExerciseTemplate | null,
+  ) {
+    if (!template) return workout;
+    const duration = Number(workout?.duration_minutes);
+    return {
+      ...(workout ?? {}),
+      template_id: template.id,
+      template_code: template.code,
+      activity_type: template.activity_type,
+      activity: template.name_vi,
+      name: template.name_vi,
+      duration_minutes:
+        Number.isFinite(duration) && duration > 0
+          ? Math.round(duration)
+          : template.default_duration_minutes ?? 30,
+      demo_video_url: template.demo_video_url,
+      cover_emoji: template.cover_emoji,
+      muscle_groups: template.muscle_groups,
+      difficulty: template.difficulty,
+    };
+  }
+
+  async attachWorkoutTemplates(
+    plan: Record<string, unknown>,
+    goalType = 'MAINTAIN',
+  ) {
+    const templates = await this.activeExerciseTemplates();
+    if (!templates.length || !Array.isArray(plan.days)) return plan;
+    return {
+      ...plan,
+      days: (plan.days as Record<string, unknown>[]).map((day, index) => {
+        const workout =
+          day.workout && typeof day.workout === 'object'
+            ? (day.workout as Record<string, unknown>)
+            : undefined;
+        const template = this.pickExerciseTemplate(
+          workout,
+          templates,
+          goalType,
+          index,
+        );
+        return {
+          ...day,
+          workout: this.normalizePlanWorkout(workout, template),
+        };
+      }),
+    };
   }
 
   async analyzeFoodImage(
@@ -305,6 +402,13 @@ export class AiService {
     const model =
       this.configService.get<string>('GROQ_MODEL') ?? 'qwen/qwen3.8-27b';
     try {
+      const exerciseTemplates = await this.activeExerciseTemplates();
+      const workoutCatalog = exerciseTemplates
+        .map(
+          (template) =>
+            `${template.code}|${template.activity_type}|${template.name_vi}|${template.default_duration_minutes ?? 30}`,
+        )
+        .join('; ');
       const allergyContext =
         userAllergies.length > 0
           ? `TUYỆT ĐỐI KHÔNG dùng: ${userAllergies.join(', ')}.`
@@ -341,9 +445,10 @@ Bạn là HLV dinh dưỡng. Người dùng: ${who}.
 ${allergyContext} Chế độ: ${dietType}. Kcal: ${dailyKcalTarget}/ngày. ${macroLine}
 ${tasteContext.trim()}
 Lập kế hoạch cho ngày ${startDay}–${startDay + chunkSize - 1} (tổng ${chunkSize} ngày). Mỗi ngày chỉ 3 bữa (sáng/trưa/tối) + 1 buổi tập. CỰC NGẮN GỌN, tên món Việt ≤6 từ, tip ≤10 từ.
+${workoutCatalog ? `Chỉ được chọn bài tập từ catalog sau (code|activity_type|name|default_minutes): ${workoutCatalog}. Trả thêm template_code đúng y nguyên code đã chọn; không tự bịa bài tập hoặc video.` : 'Không có catalog bài tập, chỉ trả workout activity dạng mô tả và không khẳng định đây là bài đã được xác minh.'}
 Mỗi bữa phải có weight_g là số gram khẩu phần gốc ước tính lớn hơn 0. Mỗi bữa trả protein_g, carbs_g, fat_g (gram) theo khẩu phần đề xuất, cùng khẩu phần với kcal; số không âm hoặc null nếu không xác định.
 BẮT BUỘC chỉ trả JSON, không văn bản khác:
-{"goal_summary":"1 câu","estimated_weeks":0,"days":[{"day":${startDay},"meals":[{"meal_type":"BREAKFAST","suggestion":"Tên món","weight_g":0,"kcal":0,"protein_g":0,"carbs_g":0,"fat_g":0}],"workout":{"activity":"Tên bài","duration_minutes":0,"note":"≤8 từ"},"tip":"≤10 từ"}]}
+{"goal_summary":"1 câu","estimated_weeks":0,"days":[{"day":${startDay},"meals":[{"meal_type":"BREAKFAST","suggestion":"Tên món","weight_g":0,"kcal":0,"protein_g":0,"carbs_g":0,"fat_g":0}],"workout":{"template_code":"CATALOG_CODE","activity":"Tên bài","duration_minutes":0,"note":"≤8 từ"},"tip":"≤10 từ"}]}
 ${langLine}
 			`;
 
@@ -413,10 +518,21 @@ ${langLine}
                       String(b.meal_type),
                     ),
                 );
+                const rawWorkout =
+                  day.workout && typeof day.workout === 'object'
+                    ? (day.workout as Record<string, unknown>)
+                    : undefined;
+                const template = this.pickExerciseTemplate(
+                  rawWorkout,
+                  exerciseTemplates,
+                  goalType,
+                  startDay + index - 1,
+                );
                 return {
                   ...day,
                   day: startDay + index,
                   meals,
+                  workout: this.normalizePlanWorkout(rawWorkout, template),
                   total_kcal: meals.reduce(
                     (sum, meal) => sum + Number(meal.kcal),
                     0,
