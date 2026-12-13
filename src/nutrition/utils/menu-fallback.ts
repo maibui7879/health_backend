@@ -118,10 +118,10 @@ export function fallbackPlan(args: {
   return {
     source: 'STATIC_FALLBACK',
     requires_review: true,
-    duration_days: args.durationDays ?? 7,
+    duration_days: args.durationDays ?? 1,
     goal_summary:
       'Thực đơn mẫu dự phòng. Năng lượng và macro là ước tính, cần kiểm tra khẩu phần.',
-    days: Array.from({ length: args.durationDays ?? 7 }, (_, i) => ({
+    days: Array.from({ length: args.durationDays ?? 1 }, (_, i) => ({
       day: i + 1,
       ...sumMacros(menu.items),
       total_kcal: menu.total_kcal,

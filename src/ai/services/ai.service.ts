@@ -394,7 +394,7 @@ export class AiService {
       macroProteinG,
       macroCarbsG,
       macroFatG,
-      durationDays = 7,
+      durationDays = 1,
       tasteContext = '',
       startDate,
       mealTimes,

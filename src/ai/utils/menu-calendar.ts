@@ -21,7 +21,9 @@ export function planCalendar(args: {
     args.duration_days ??
     (args.period === 'MONTH'
       ? Math.round((Date.parse(next) - Date.parse(start)) / 86400000)
-      : 7);
+      : args.period === 'WEEK'
+        ? 7
+        : 1);
   return {
     start_date: start,
     end_date: shiftDate(start, count - 1),

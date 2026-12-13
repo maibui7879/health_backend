@@ -29,8 +29,8 @@ export class SuggestPlanRequestDto {
   period?: 'WEEK' | 'MONTH';
 
   @ApiPropertyOptional({
-    example: 7,
-    description: 'Số ngày của kế hoạch (1–31). Mặc định 7 ngày.',
+    example: 1,
+    description: 'Số ngày của kế hoạch (1–31). Mặc định 1 ngày.',
   })
   @IsOptional()
   @IsInt()
