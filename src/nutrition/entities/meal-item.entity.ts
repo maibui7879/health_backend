@@ -42,6 +42,24 @@ export class MealItem {
   @Column({ type: 'float', nullable: true })
   weight_g!: number | null;
 
+  @Column({ type: 'varchar', length: 16, nullable: true })
+  amount_unit!: string | null;
+
+  @Column({ type: 'float', nullable: true })
+  serving_count!: number | null;
+
+  @Column({ type: 'float', nullable: true })
+  serving_size!: number | null;
+
+  @Column({ type: 'float', nullable: true })
+  package_size!: number | null;
+
+  @Column({ type: 'varchar', length: 16, nullable: true })
+  package_unit!: string | null;
+
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  kcal_scope!: string | null;
+
   @Column({ type: 'uuid', nullable: true })
   plan_id!: string | null;
 

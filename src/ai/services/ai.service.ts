@@ -188,6 +188,7 @@ export class AiService {
 				    }
 				  ]
 				}
+				IMPORTANT OUTPUT RULE: If the image contains more than one distinct food or packaged product, return every candidate in an items array. Each item must include food_name_vi, food_name_en, estimated_weight_g, estimated_kcal, protein_g, carbs_g, fat_g, kcal_scope, confidence, is_safe_for_user, warnings, and ingredients. For packaged products, distinguish PER_PACKAGE, PER_SERVING, PER_100G, and PER_100ML; never silently treat a whole box or carton as one serving. Keep the legacy top-level fields populated from the first item for backward compatibility.
 				${langLine}
 			`;
 
@@ -211,7 +212,31 @@ export class AiService {
       if (!responseContent) throw new Error('Kết quả trả về rỗng');
 
       const parsed = JSON.parse(responseContent) as Record<string, unknown>;
-      return { ...parsed, ...normalizeMacros(parsed) };
+      const rawItems = Array.isArray(parsed.items)
+        ? parsed.items.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+        : [parsed];
+      const items = rawItems.map((item) => ({
+        ...item,
+        ...normalizeMacros(item),
+        estimated_weight_g: item.estimated_weight_g ?? item.weight_g ?? null,
+        kcal_scope: item.kcal_scope ?? 'PORTION',
+        confidence: typeof item.confidence === 'number' ? item.confidence : null,
+        warnings: Array.isArray(item.warnings) ? item.warnings : [],
+        ingredients: Array.isArray(item.ingredients) ? item.ingredients : [],
+        is_safe_for_user: item.is_safe_for_user !== false,
+      })) as Record<string, unknown>[];
+      const first = items[0] ?? {};
+      const totalKcal = items.reduce((sum, item) => sum + Number(item.estimated_kcal ?? 0), 0);
+      return {
+        ...parsed,
+        ...first,
+        ...normalizeMacros(first),
+        items,
+        total_kcal: totalKcal,
+        warnings: Array.from(new Set(items.flatMap((item) => item.warnings))),
+        is_safe_for_user: items.every((item) => item.is_safe_for_user !== false),
+        ingredients: items.flatMap((item) => item.ingredients),
+      };
     } catch (error) {
       this.logger.error('Lỗi khi gọi Groq AI:', error);
       throw new InternalServerErrorException(this.i18n.t('ai.analyzeFailed'));

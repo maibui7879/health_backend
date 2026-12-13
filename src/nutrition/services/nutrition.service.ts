@@ -59,6 +59,13 @@ export class NutritionService {
       mealItem.food_name_en = item.food_name_en ?? '';
       mealItem.estimated_kcal = item.estimated_kcal;
       Object.assign(mealItem, normalizeMacros({ ...item }));
+      mealItem.weight_g = item.weight_g ?? null;
+      mealItem.amount_unit = item.amount_unit ?? null;
+      mealItem.serving_count = item.serving_count ?? null;
+      mealItem.serving_size = item.serving_size ?? null;
+      mealItem.package_size = item.package_size ?? null;
+      mealItem.package_unit = item.package_unit ?? null;
+      mealItem.kcal_scope = item.kcal_scope ?? null;
       mealItem.is_allergen = item.is_allergen;
       mealItem.warnings = item.warnings ?? [];
       return mealItem;
@@ -137,6 +144,12 @@ export class NutritionService {
               item.fat_g ?? null,
             ],
           );
+          if (item.weight_g !== undefined || item.amount_unit || item.serving_count !== undefined || item.serving_size !== undefined || item.package_size !== undefined || item.package_unit || item.kcal_scope) {
+            await manager.query(
+              `UPDATE meal_items SET weight_g=$2, amount_unit=$3, serving_count=$4, serving_size=$5, package_size=$6, package_unit=$7, kcal_scope=$8 WHERE meal_id=$1 AND food_name_vi=$9`,
+              [mealId, item.weight_g ?? null, item.amount_unit ?? null, item.serving_count ?? null, item.serving_size ?? null, item.package_size ?? null, item.package_unit ?? null, item.kcal_scope ?? null, item.food_name_vi],
+            );
+          }
         }
       }
       await manager.query(

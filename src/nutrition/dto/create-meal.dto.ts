@@ -15,6 +15,45 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { MealType } from '../entities/meal.entity';
 
 export class MealItemDto {
+  @ApiPropertyOptional({ example: 200, nullable: true, description: 'Khối lượng thực tế của riêng món này.' })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  weight_g?: number | null;
+
+  @ApiPropertyOptional({ example: 'g', description: 'Đơn vị khẩu phần: g, ml, serving, box, bottle...' })
+  @IsOptional()
+  @IsString()
+  amount_unit?: string;
+
+  @ApiPropertyOptional({ example: 1, nullable: true })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  serving_count?: number | null;
+
+  @ApiPropertyOptional({ example: 180, nullable: true })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  serving_size?: number | null;
+
+  @ApiPropertyOptional({ example: 180, nullable: true })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  package_size?: number | null;
+
+  @ApiPropertyOptional({ example: 'ml' })
+  @IsOptional()
+  @IsString()
+  package_unit?: string;
+
+  @ApiPropertyOptional({ example: 'PER_PACKAGE' })
+  @IsOptional()
+  @IsString()
+  kcal_scope?: string;
+
   @ApiPropertyOptional({
     type: Number,
     nullable: true,
