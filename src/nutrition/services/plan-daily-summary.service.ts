@@ -4,6 +4,8 @@ import { Cron } from '@nestjs/schedule';
 import { Repository } from 'typeorm';
 import { localDate, shiftDate } from '../../common/utils/local-date';
 import { NutritionPlan, PlanStatus } from '../entities/nutrition-plan.entity';
+import { NotificationsService } from '../../notifications/services/notifications.service';
+import { NotificationType } from '../../notifications/entities/notification.entity';
 
 type PlanDay = {
   day?: number;
@@ -18,12 +20,68 @@ export class PlanDailySummaryService {
   constructor(
     @InjectRepository(NutritionPlan)
     private readonly plans: Repository<NutritionPlan>,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /** Finalize yesterday after the local day has ended. Safe to run repeatedly. */
   @Cron('10 0 * * *', { timeZone: 'Asia/Ho_Chi_Minh' })
   async finalizeYesterday() {
     return this.finalizeDate(shiftDate(localDate(), -1));
+  }
+
+  /** Send the already persisted summary at 06:00; never calls AI. */
+  @Cron('0 6 * * *', { timeZone: 'Asia/Ho_Chi_Minh' })
+  async notifyYesterday() {
+    const date = shiftDate(localDate(), -1);
+    const rows = await this.plans.manager.query<{
+      id: string;
+      plan_id: string;
+      user_id: string;
+      meal_summary: Record<string, unknown>;
+      workout_summary: Record<string, unknown>;
+      nutrition_summary: Record<string, unknown>;
+    }[]>(
+      `SELECT s.id,s.plan_id,p.user_id,s.meal_summary,s.workout_summary,s.nutrition_summary
+       FROM plan_daily_summaries s
+       JOIN nutrition_plans p ON p.id=s.plan_id
+       WHERE s.date=$1 AND s.notification_sent_at IS NULL
+       FOR UPDATE OF s SKIP LOCKED`,
+      [date],
+    );
+    let sent = 0;
+    for (const row of rows) {
+      // Claim before sending so multiple app instances cannot duplicate a push.
+      const claimed = await this.plans.manager.query(
+        `UPDATE plan_daily_summaries SET notification_sent_at=now(),updated_at=now()
+         WHERE id=$1 AND notification_sent_at IS NULL`,
+        [row.id],
+      );
+      if ((claimed.rowCount ?? 0) !== 1) continue;
+      const meals = row.meal_summary ?? {};
+      const workouts = row.workout_summary ?? {};
+      const nutrition = row.nutrition_summary ?? {};
+      try {
+        await this.notifications.notify(row.user_id, {
+          type: NotificationType.DAILY_PLAN_SUMMARY,
+          title: { vi: 'Tổng kết kế hoạch hôm qua', en: "Yesterday's plan summary" },
+          body: {
+            vi: `Bạn hoàn thành ${this.number(meals.finished)}/${this.number(meals.planned)} bữa và ${this.number(workouts.completed)}/${this.number(workouts.planned)} buổi tập. Chạm để xem chi tiết.`,
+            en: `You completed ${this.number(meals.finished)}/${this.number(meals.planned)} meals and ${this.number(workouts.completed)}/${this.number(workouts.planned)} workouts. Tap to view details.`,
+          },
+          data: {
+            route: '/diary/plans',
+            plan_id: row.plan_id,
+            date,
+            actual_kcal: this.number(nutrition.actual_kcal),
+            burned_kcal: this.number(nutrition.burned_kcal),
+          },
+        });
+        sent += 1;
+      } catch (error) {
+        this.logger.warn(`Daily plan notification failed for ${row.user_id}: ${String(error)}`);
+      }
+    }
+    return { date, sent, considered: rows.length };
   }
 
   async finalizeDate(date: string) {
