@@ -9,10 +9,14 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { dateRange, localDate } from '../../common/utils/local-date';
 import { CheckInPlanDto } from '../dto/check-in-plan.dto';
+import { CheckInPlanWorkoutDto } from '../dto/check-in-plan-workout.dto';
 import { NutritionPlan, PlanStatus } from '../entities/nutrition-plan.entity';
 import { Meal, MealType } from '../entities/meal.entity';
 import { FinishPlanMealDto, PlanMealKeyDto } from '../dto/finish-plan-meal.dto';
 import { normalizeMacros, sumMacros } from '../utils/macros';
+import { Cron } from '@nestjs/schedule';
+import { ActivityType } from '../../workout/entities/workout.entity';
+import { shiftDate } from '../../common/utils/local-date';
 
 export function scalePlanPortion(
   item: Record<string, unknown>,
@@ -309,5 +313,177 @@ export class PlanCheckInService {
           .findOne({ where: { id: rows[0].id }, relations: { items: true } }),
       };
     });
+  }
+
+  async checkInWorkout(userId: string, planId: string, dto: CheckInPlanWorkoutDto) {
+    return this.updateWorkoutState(userId, planId, dto, 'complete');
+  }
+
+  async reopenWorkout(userId: string, planId: string, dto: CheckInPlanWorkoutDto) {
+    return this.updateWorkoutState(userId, planId, dto, 'reopen');
+  }
+
+  async workoutState(userId: string, planId: string, dto: CheckInPlanWorkoutDto) {
+    dateRange(dto.date, dto.date);
+    return this.plans.manager.transaction(async (manager) => {
+      const { plan, workout } = await this.getPlanWorkout(manager, userId, planId, dto);
+      let rows = await manager.query<{ status: string; workout_id: string | null; completed_at: Date | null; skipped_at: Date | null }[]>(
+        'SELECT status,workout_id,completed_at,skipped_at FROM plan_workout_states WHERE plan_id=$1 AND date=$2 AND workout_index=$3',
+        [planId, dto.date, dto.workout_index],
+      );
+      if (!rows[0] && dto.date < localDate()) {
+        await manager.query(
+          `INSERT INTO plan_workout_states(plan_id,date,workout_index,status,skipped_at)
+           VALUES ($1,$2,$3,'SKIPPED',now()) ON CONFLICT DO NOTHING`,
+          [planId, dto.date, dto.workout_index],
+        );
+        rows = await manager.query(
+          'SELECT status,workout_id,completed_at,skipped_at FROM plan_workout_states WHERE plan_id=$1 AND date=$2 AND workout_index=$3',
+          [planId, dto.date, dto.workout_index],
+        );
+      }
+      return {
+        plan_id: plan.id,
+        date: dto.date,
+        workout_index: dto.workout_index,
+        workout,
+        status: rows[0]?.status ?? 'PLANNED',
+        workout_id: rows[0]?.workout_id ?? null,
+        completed_at: rows[0]?.completed_at ?? null,
+        skipped_at: rows[0]?.skipped_at ?? null,
+      };
+    });
+  }
+
+  private async updateWorkoutState(
+    userId: string,
+    planId: string,
+    dto: CheckInPlanWorkoutDto,
+    action: 'complete' | 'reopen',
+  ) {
+    dateRange(dto.date, dto.date);
+    if (dto.date > localDate())
+      throw new BadRequestException('Không thể cập nhật workout trong ngày tương lai.');
+    return this.plans.manager.transaction(async (manager) => {
+      const { plan, workout } = await this.getPlanWorkout(manager, userId, planId, dto);
+      if (plan.status !== PlanStatus.ACTIVE || plan.is_template)
+        throw new BadRequestException('Chỉ cập nhật workout trong kế hoạch đang theo.');
+      const key = [planId, dto.date, dto.workout_index];
+      const states = await manager.query<{ status: string; workout_id: string | null }[]>(
+        'SELECT status,workout_id FROM plan_workout_states WHERE plan_id=$1 AND date=$2 AND workout_index=$3 FOR UPDATE',
+        key,
+      );
+      let state = states[0];
+      if (!state && dto.date < localDate()) {
+        await manager.query(
+          `INSERT INTO plan_workout_states(plan_id,date,workout_index,status,skipped_at)
+           VALUES ($1,$2,$3,'SKIPPED',now()) ON CONFLICT DO NOTHING`,
+          key,
+        );
+        state = (await manager.query<{ status: string; workout_id: string | null }[]>(
+          'SELECT status,workout_id FROM plan_workout_states WHERE plan_id=$1 AND date=$2 AND workout_index=$3',
+          key,
+        ))[0];
+      }
+      if (action === 'reopen') {
+        if (!state || state.status === 'PLANNED') return { plan_id: planId, date: dto.date, workout_index: dto.workout_index, status: 'PLANNED', workout_id: null };
+        if (state.workout_id) {
+          await this.removeWorkoutLog(manager, userId, state.workout_id);
+        }
+        const rows = await manager.query<{ status: string; workout_id: string | null }[]>(
+          `INSERT INTO plan_workout_states(plan_id,date,workout_index,status,workout_id,completed_at,skipped_at)
+           VALUES ($1,$2,$3,'PLANNED',NULL,NULL,NULL)
+           ON CONFLICT(plan_id,date,workout_index) DO UPDATE SET status='PLANNED',workout_id=NULL,completed_at=NULL,skipped_at=NULL,updated_at=now()
+           RETURNING status,workout_id`,
+          key,
+        );
+        return { plan_id: planId, date: dto.date, workout_index: dto.workout_index, status: rows[0].status, workout_id: null };
+      }
+      if (state?.status === 'COMPLETED')
+        return { plan_id: planId, date: dto.date, workout_index: dto.workout_index, status: state.status, workout_id: state.workout_id };
+      if (state?.status === 'SKIPPED')
+        throw new ConflictException('WORKOUT_CLOSED: Mở lại workout trước khi check-in lại.');
+
+      const duration = dto.duration_minutes ?? this.number(workout.duration_minutes, 30);
+      const burned = dto.burned_kcal ?? this.number(workout.burned_kcal ?? workout.estimated_burned_kcal, Math.round(duration * 5));
+      const activityType = this.activityType(workout.activity_type ?? workout.activity);
+      await manager.query('INSERT INTO daily_nutritions(user_id,date,total_kcal,total_burned_kcal) VALUES ($1,$2,0,0) ON CONFLICT (user_id,date) DO NOTHING', [userId, dto.date]);
+      const rows = await manager.query<{ id: string }[]>(
+        `INSERT INTO workouts(user_id,activity_type,duration_minutes,burned_kcal,date,media_url,media_type,media_viewed_at,template_id)
+         VALUES ($1,$2,$3,$4,$5,NULL,NULL,NULL,NULL) RETURNING id`,
+        [userId, activityType, duration, burned, dto.date],
+      );
+      await manager.query('UPDATE daily_nutritions SET total_burned_kcal=total_burned_kcal+$2,updated_at=now() WHERE user_id=$1 AND date=$3', [userId, burned, dto.date]);
+      const stateRows = await manager.query<{ status: string; workout_id: string }[]>(
+        `INSERT INTO plan_workout_states(plan_id,date,workout_index,status,workout_id,completed_at)
+         VALUES ($1,$2,$3,'COMPLETED',$4,now())
+         ON CONFLICT(plan_id,date,workout_index) DO UPDATE SET status='COMPLETED',workout_id=EXCLUDED.workout_id,completed_at=now(),skipped_at=NULL,updated_at=now()
+         RETURNING status,workout_id`,
+        [...key, rows[0].id],
+      );
+      return { plan_id: planId, date: dto.date, workout_index: dto.workout_index, status: stateRows[0].status, workout_id: stateRows[0].workout_id, duration_minutes: duration, burned_kcal: burned, activity_type: activityType };
+    });
+  }
+
+  private async getPlanWorkout(manager: any, userId: string, planId: string, dto: CheckInPlanWorkoutDto) {
+    const plan = await manager.getRepository(NutritionPlan).findOne({ where: { id: planId }, lock: { mode: 'pessimistic_write' } });
+    if (!plan) throw new NotFoundException('Không tìm thấy kế hoạch.');
+    if (plan.user_id !== userId) throw new ForbiddenException('Kế hoạch không thuộc người dùng.');
+    if (dto.date < plan.date_from || dto.date > plan.date_to) throw new BadRequestException('Ngày nằm ngoài kế hoạch.');
+    const dayNumber = Math.round((Date.parse(dto.date) - Date.parse(plan.date_from)) / 86400000) + 1;
+    const days = plan.items as { day?: number; workout?: Record<string, unknown> | Record<string, unknown>[] | null }[];
+    const day = days.find((entry) => entry.day === dayNumber) ?? days[dayNumber - 1];
+    const workoutValue = day?.workout;
+    const workout = Array.isArray(workoutValue) ? workoutValue[dto.workout_index] : dto.workout_index === 0 ? workoutValue : undefined;
+    if (!workout) throw new BadRequestException('Workout không tồn tại trong ngày này.');
+    return { plan, workout };
+  }
+
+  @Cron('5 0 * * *', { timeZone: 'Asia/Ho_Chi_Minh' })
+  async settleOverdueWorkoutCheckIns() {
+    const today = localDate();
+    const plans = await this.plans.find({ where: { status: PlanStatus.ACTIVE, is_template: false } });
+    let skipped = 0;
+    for (const plan of plans) {
+      const days = plan.items as { day?: number; workout?: unknown }[];
+      for (let index = 0; index < days.length; index += 1) {
+        const workoutValue = days[index].workout;
+        if (!workoutValue) continue;
+        const date = shiftDate(plan.date_from, (days[index].day ?? index + 1) - 1);
+        if (date >= today) continue;
+        const count = Array.isArray(workoutValue) ? workoutValue.length : 1;
+        for (let workoutIndex = 0; workoutIndex < count; workoutIndex += 1) {
+          const result = await this.plans.manager.query(
+            `INSERT INTO plan_workout_states(plan_id,date,workout_index,status,skipped_at)
+             VALUES ($1,$2,$3,'SKIPPED',now())
+             ON CONFLICT(plan_id,date,workout_index) DO NOTHING`,
+            [plan.id, date, workoutIndex],
+          );
+          skipped += result.rowCount ?? 0;
+        }
+      }
+    }
+    return { skipped };
+  }
+
+  private number(value: unknown, fallback: number) {
+    const result = Number(value);
+    return Number.isFinite(result) && result >= 0 ? result : fallback;
+  }
+
+  private activityType(value: unknown): ActivityType {
+    const text = String(value ?? '').toUpperCase();
+    if (Object.values(ActivityType).includes(text as ActivityType)) return text as ActivityType;
+    if (text.includes('RUN') || text.includes('CHẠY')) return ActivityType.RUNNING;
+    if (text.includes('CYCL') || text.includes('ĐẠP')) return ActivityType.CYCLING;
+    if (text.includes('WEIGHT') || text.includes('STRENGTH') || text.includes('TẠ')) return ActivityType.WEIGHT_LIFTING;
+    if (text.includes('YOGA')) return ActivityType.YOGA;
+    if (text.includes('SWIM') || text.includes('BƠI')) return ActivityType.SWIMMING;
+    return ActivityType.CARDIO;
+  }
+
+  private async removeWorkoutLog(manager: any, userId: string, workoutId: string) {
+    const rows = await manager.query('DELETE FROM workouts WHERE id=$1 AND user_id=$2 RETURNING burned_kcal,date', [workoutId, userId]) as { burned_kcal: number; date: string }[];
+    if (rows.length) await manager.query('UPDATE daily_nutritions SET total_burned_kcal=GREATEST(0,total_burned_kcal-$1),updated_at=now() WHERE user_id=$2 AND date=$3', [rows[0].burned_kcal, userId, rows[0].date]);
   }
 }

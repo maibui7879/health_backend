@@ -3,6 +3,7 @@ import { ApplyReplanDto, ReplanPreviewDto } from '../dto/replan.dto';
 import { FinishPlanMealDto, PlanMealKeyDto } from '../dto/finish-plan-meal.dto';
 import { PlanCheckInService } from '../services/plan-check-in.service';
 import { CheckInPlanDto } from '../dto/check-in-plan.dto';
+import { CheckInPlanWorkoutDto } from '../dto/check-in-plan-workout.dto';
 import {
   Body,
   Controller,
@@ -33,6 +34,7 @@ import {
   UpdatePlanDto,
 } from '../dto/plan.dto';
 import { NutritionPlansService } from '../services/plans.service';
+import { PlanDailySummaryService } from '../services/plan-daily-summary.service';
 
 @ApiTags('Nutrition')
 @ApiBearerAuth()
@@ -43,6 +45,7 @@ export class NutritionPlansController {
     private readonly plansService: NutritionPlansService,
     private readonly checkIns: PlanCheckInService,
     private readonly replans: ReplanService,
+    private readonly dailySummaries: PlanDailySummaryService,
   ) {}
 
   @Post('plans/:id/replan-preview')
@@ -106,6 +109,36 @@ export class NutritionPlansController {
     @Body() dto: CheckInPlanDto,
   ) {
     return this.checkIns.checkIn(userId, id, dto);
+  }
+
+  @Post('plans/:id/workouts/check-in')
+  @ApiOperation({ summary: 'Hoàn thành workout item trong plan và tính vào streak' })
+  checkInWorkout(
+    @CurrentUser('sub') userId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CheckInPlanWorkoutDto,
+  ) {
+    return this.checkIns.checkInWorkout(userId, id, dto);
+  }
+
+  @Post('plans/:id/workouts/reopen')
+  @ApiOperation({ summary: 'Mở lại workout item đã check-in để cập nhật trạng thái' })
+  reopenWorkout(
+    @CurrentUser('sub') userId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CheckInPlanWorkoutDto,
+  ) {
+    return this.checkIns.reopenWorkout(userId, id, dto);
+  }
+
+  @Get('plans/:id/workouts/state')
+  @ApiOperation({ summary: 'Lấy trạng thái workout item trong plan' })
+  workoutState(
+    @CurrentUser('sub') userId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() dto: CheckInPlanWorkoutDto,
+  ) {
+    return this.checkIns.workoutState(userId, id, dto);
   }
 
   @Post('plans')
@@ -183,6 +216,16 @@ export class NutritionPlansController {
   @ApiResponse({ status: 404, description: 'Không tìm thấy kế hoạch.' })
   getOne(@CurrentUser('sub') userId: string, @Param('id') id: string) {
     return this.plansService.getOne(userId, id);
+  }
+
+  @Get('plans/:id/daily-summary')
+  @ApiOperation({ summary: 'Tổng kết plan của một ngày đã chốt' })
+  dailySummary(
+    @CurrentUser('sub') userId: string,
+    @Param('id') id: string,
+    @Query('date') date: string,
+  ) {
+    return this.dailySummaries.getSummary(userId, id, date);
   }
 
   @Patch('plans/:id')
