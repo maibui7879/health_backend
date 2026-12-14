@@ -1,6 +1,8 @@
 // Tính streak tập (Phase 5C) — hàm thuần để dễ test.
 // Một ngày được tính nếu có ít nhất một bài đã ghi nhận hoàn thành.
 // Xem media không phải điều kiện hoàn thành bài tập.
+import { shiftDate } from '../../common/utils/local-date';
+
 export type DayActivity = {
   date: string;
   hasWorkout: boolean;
@@ -24,16 +26,12 @@ export function currentStreak(days: DayActivity[], today: string): number {
   let cursor =
     todayOk && dayCounts(todayOk)
       ? today
-      : toISODate(
-          new Date(new Date(`${today}T00:00:00.000Z`).getTime() - 86400000),
-        );
+      : shiftDate(today, -1);
   for (;;) {
     const d = byDate.get(cursor);
     if (!d || !dayCounts(d)) break;
     streak += 1;
-    cursor = toISODate(
-      new Date(new Date(`${cursor}T00:00:00.000Z`).getTime() - 86400000),
-    );
+    cursor = shiftDate(cursor, -1);
   }
   return streak;
 }
@@ -50,9 +48,7 @@ export function longestStreak(days: DayActivity[]): number {
       continue;
     }
     if (prev) {
-      const expected = toISODate(
-        new Date(new Date(`${prev}T00:00:00.000Z`).getTime() + 86400000),
-      );
+      const expected = shiftDate(prev, 1);
       run = d.date === expected ? run + 1 : 1;
     } else {
       run = 1;

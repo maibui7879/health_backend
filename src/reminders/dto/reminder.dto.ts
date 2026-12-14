@@ -20,7 +20,7 @@ export class CreateReminderDto {
   @IsEnum(ReminderType)
   type!: ReminderType;
 
-  @ApiProperty({ example: '08:00', description: 'Giờ (UTC) định dạng HH:mm' })
+  @ApiProperty({ example: '08:00', description: 'Giờ Việt Nam (Asia/Ho_Chi_Minh), định dạng HH:mm' })
   @IsString()
   @Matches(/^([01]\d|2[0-3]):[0-5]\d$/)
   time!: string;

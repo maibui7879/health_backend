@@ -25,6 +25,7 @@ import { SearchHistoryDto } from '../dto/search-history.dto';
 import { SuggestQueryDto } from '../dto/suggest-query.dto';
 import { NutritionService } from '../services/nutrition.service';
 import { SuggestService } from '../services/suggest.service';
+import { localDate } from '../../common/utils/local-date';
 
 @ApiTags('Nutrition')
 @ApiBearerAuth()
@@ -147,7 +148,7 @@ export class NutritionController {
     @CurrentUser('sub') userId: string,
     @Query('date') date?: string,
   ) {
-    const targetDate = date || new Date().toISOString().split('T')[0];
+    const targetDate = date || localDate();
     return this.nutritionService.getDailyDashboard(userId, targetDate);
   }
 

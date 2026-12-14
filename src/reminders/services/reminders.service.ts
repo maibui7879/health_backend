@@ -17,7 +17,7 @@ import { User } from '../../users/entities/user.entity';
 import { UserSetting } from '../../users/entities/user-setting.entity';
 import { CreateReminderDto, UpdateReminderDto } from '../dto/reminder.dto';
 import { Reminder, ReminderType } from '../entities/reminder.entity';
-import { APP_TIMEZONE, localDate } from '../../common/utils/local-date';
+import { APP_TIMEZONE, localDate, localTime, localWeekday } from '../../common/utils/local-date';
 
 const DEFAULT_TITLE: Record<ReminderType, TranslationKey> = {
   [ReminderType.MEAL]: 'reminders.defaultMealTitle',
@@ -126,18 +126,17 @@ export class RemindersService {
       .execute();
   }
 
-  // Chạy mỗi phút: bắn reminder đến giờ (giờ UTC — FE tự đổi sang UTC).
-  @Cron(CronExpression.EVERY_MINUTE)
+  // Chạy mỗi phút theo giờ Việt Nam; reminder.time và reminder.days đều là local time.
+  @Cron(CronExpression.EVERY_MINUTE, { timeZone: APP_TIMEZONE })
   async sendDueReminders(now = new Date()) {
-    const hh = String(now.getUTCHours()).padStart(2, '0');
-    const mm = String(now.getUTCMinutes()).padStart(2, '0');
-    const day = now.getUTCDay();
+    const time = localTime(now);
+    const day = localWeekday(now);
     const cutoff = new Date(now.getTime() - 90_000);
 
     const due = await this.reminderRepo
       .createQueryBuilder('r')
       .where('r.enabled = TRUE')
-      .andWhere('r.time = :time', { time: `${hh}:${mm}` })
+      .andWhere('r.time = :time', { time })
       .andWhere('(r.last_sent_at IS NULL OR r.last_sent_at < :cutoff)', {
         cutoff: cutoff.toISOString(),
       })
@@ -157,12 +156,7 @@ export class RemindersService {
       ]);
       if (!isGatedBySettings(r.type, setting)) continue;
       if (r.type === ReminderType.WATER) {
-        const time = new Intl.DateTimeFormat('en-GB', {
-          timeZone: APP_TIMEZONE,
-          hour: '2-digit',
-          minute: '2-digit',
-          hourCycle: 'h23',
-        }).format(now);
+        const time = localTime(now);
         if (
           time < (setting?.water_start_time ?? '11:00') ||
           time > (setting?.water_end_time ?? '20:30')

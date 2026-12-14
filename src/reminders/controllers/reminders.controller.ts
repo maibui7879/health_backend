@@ -33,7 +33,7 @@ export class RemindersController {
   }
 
   @Post()
-  @ApiOperation({ summary: 'Tạo lịch nhắc (giờ UTC, HH:mm)' })
+  @ApiOperation({ summary: 'Tạo lịch nhắc (giờ Việt Nam, HH:mm)' })
   @ApiResponse({ status: 201, description: 'Tạo lịch nhắc thành công.' })
   create(@CurrentUser('sub') userId: string, @Body() dto: CreateReminderDto) {
     return this.remindersService.create(userId, dto);

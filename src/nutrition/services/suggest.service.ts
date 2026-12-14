@@ -12,6 +12,7 @@ import {
 } from '../../users/entities/user-food-preference.entity';
 import { Meal } from '../entities/meal.entity';
 import { NutritionPlan, PlanStatus } from '../entities/nutrition-plan.entity';
+import { localDate, shiftDate } from '../../common/utils/local-date';
 
 // Gợi ý món bằng rule thuần (Phase 7C) — 0 token, 0 gọi AI.
 // score = macro_fit(goal+diet) + taste(gu ngầm) − recent_penalty + adherence_boost
@@ -362,9 +363,7 @@ export class SuggestService {
 
   // Tên món đã log trong 3 ngày gần nhất (so khớp chính xác, thường hóa).
   private async recentEatenNames(userId: string): Promise<Set<string>> {
-    const since = new Date();
-    since.setDate(since.getDate() - (RECENT_DAYS - 1));
-    const sinceStr = since.toISOString().split('T')[0];
+    const sinceStr = shiftDate(localDate(), -(RECENT_DAYS - 1));
     try {
       const meals = await this.mealRepo
         .createQueryBuilder('m')
@@ -404,14 +403,12 @@ export class SuggestService {
       });
       const plan = active[0];
       if (!plan) return new Set();
-      const from = new Date(`${plan.date_from}T00:00:00Z`);
-      if (Number.isNaN(from.getTime())) return new Set();
-      const today = new Date();
-      today.setUTCHours(0, 0, 0, 0);
+      const from = plan.date_from;
+      const today = localDate();
       const suggestions: string[] = [];
       for (let back = 0; back < RECENT_DAYS; back++) {
         const dayIndex = Math.round(
-          (today.getTime() - back * 86400000 - from.getTime()) / 86400000,
+          (Date.parse(shiftDate(today, -back)) - Date.parse(from)) / 86400000,
         );
         if (dayIndex < 0) continue;
         const day = findPlanDay(plan.items, dayIndex);

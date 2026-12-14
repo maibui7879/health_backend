@@ -1,4 +1,5 @@
 import { UserProfile } from '../entities/user-profile.entity';
+import { localDate } from '../../common/utils/local-date';
 
 export const ACTIVITY_FACTORS: Record<string, number> = {
   SEDENTARY: 1.2,
@@ -23,15 +24,18 @@ export function healthMetrics(
 ) {
   const weight = Number(profile.current_weight_kg);
   const height = Number(profile.height_cm);
-  const dob = profile.date_of_birth ? new Date(profile.date_of_birth) : null;
+  const dob = profile.date_of_birth
+    ? profile.date_of_birth instanceof Date
+      ? localDate(profile.date_of_birth)
+      : String(profile.date_of_birth).slice(0, 10)
+    : null;
   let age: number | null = null;
-  if (dob && Number.isFinite(dob.getTime())) {
-    age = now.getUTCFullYear() - dob.getUTCFullYear();
-    if (
-      now.getUTCMonth() < dob.getUTCMonth() ||
-      (now.getUTCMonth() === dob.getUTCMonth() &&
-        now.getUTCDate() < dob.getUTCDate())
-    )
+  if (dob && /^\d{4}-\d{2}-\d{2}$/.test(dob)) {
+    const today = localDate(now);
+    const [year, month, day] = today.split('-').map(Number);
+    const [dobYear, dobMonth, dobDay] = dob.split('-').map(Number);
+    age = year - dobYear;
+    if (month < dobMonth || (month === dobMonth && day < dobDay))
       age--;
   }
   let bmr: number | null = null;

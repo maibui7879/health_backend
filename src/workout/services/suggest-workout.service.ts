@@ -5,6 +5,7 @@ import { InsightsService } from '../../insights/services/insights.service';
 import { SuggestWorkoutQueryDto } from '../dto/suggest-workout-query.dto';
 import { ActivityType, Workout } from '../entities/workout.entity';
 import { ExerciseTemplate } from '../entities/exercise-template.entity';
+import { localDate, shiftDate } from '../../common/utils/local-date';
 
 // Gợi ý buổi tập bằng rule thuần (Phase 7D) — 0 token, 0 gọi AI.
 // score = rotation_fit (nhóm cơ tươi) + taste (gu ngầm) [+ nghỉ khi streak]
@@ -42,10 +43,6 @@ export type WorkoutSuggestion = {
   reasons: WorkoutSuggestReason[];
 };
 
-function toISODate(d: Date): string {
-  return d.toISOString().split('T')[0];
-}
-
 function round5(n: number): number {
   return Math.min(MAX_DURATION, Math.max(MIN_DURATION, Math.round(n / 5) * 5));
 }
@@ -67,9 +64,8 @@ export class SuggestWorkoutService {
     const tasteWeight = taste?.weight ?? 0;
     const maxPref = Math.max(0, ...Object.values(prefs));
 
-    const today = new Date();
-    today.setUTCHours(0, 0, 0, 0);
-    const since = new Date(today.getTime() - (HISTORY_DAYS - 1) * 86400000);
+    const today = localDate();
+    const since = shiftDate(today, -(HISTORY_DAYS - 1));
 
     const history = await this.workoutRepo.find({
       where: { user_id: userId },
@@ -79,16 +75,15 @@ export class SuggestWorkoutService {
       where: { is_active: true },
       order: { code: 'ASC' },
     });
-    const recent = history.filter((w) => w.date >= toISODate(since));
+    const recent = history.filter((w) => w.date >= since);
 
     const trained = new Set(recent.map((w) => w.date));
-    const yesterday = new Date(today.getTime() - 86400000);
-    const yesterdayStr = toISODate(yesterday);
+    const yesterdayStr = shiftDate(today, -1);
 
     // Streak ngày tập liên tiếp (tính từ hôm nay ngược về trước).
     let streak = 0;
     for (let back = 0; ; back++) {
-      const day = toISODate(new Date(today.getTime() - back * 86400000));
+      const day = shiftDate(today, -back);
       if (!trained.has(day)) break;
       streak += 1;
     }

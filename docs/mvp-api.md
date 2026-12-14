@@ -75,7 +75,7 @@ Lịch tự động từ settings dùng giờ Việt Nam, kiểm tra tiến đ�
 chỉ gửi tại mốc giãn cách trong khung giờ đã chọn. Đạt mục tiêu hoặc có hạn chế nước sẽ không gửi.
 Lịch tự động có khóa chống gửi trùng giữa nhiều instance. Nếu đã tạo lịch WATER/MEAL thủ công,
 lịch tự động cùng loại nhường cho lịch thủ công để tránh hai cơ chế gửi cùng lúc.
-API `/reminders` cũ giữ hợp đồng giờ UTC, FE phải chuyển cả giờ và ngày trong tuần sang UTC.
+API `/reminders` nhận giờ và ngày trong tuần theo giờ Việt Nam (`Asia/Ho_Chi_Minh`). FE không chuyển giờ sang UTC.
 Lịch WATER thủ công vẫn kiểm tra tiến độ/khung giờ Việt Nam trước khi gửi.
 
 FCM và Expo token đều được hỗ trợ. Với FCM cấu hình `FIREBASE_SERVICE_ACCOUNT_JSON` chứa service account

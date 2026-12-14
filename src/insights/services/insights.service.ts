@@ -12,6 +12,7 @@ import {
 } from '../utils/chat-dictionary';
 import { UserTasteProfile } from '../entities/user-taste-profile.entity';
 import { tokenizeTaste } from '../utils/taste-tokenizer';
+import { APP_TIMEZONE } from '../../common/utils/local-date';
 
 // Hồ sơ gu ngầm của user — lớp tín hiệu chung cho gợi ý món/workout
 // (Phase 7C/7D) và feed community (7F), không gọi AI, 0 token.
@@ -248,7 +249,7 @@ export class InsightsService {
 
   // ---- Cron đêm: decay + tỉa (gu cũ mờ dần, half-life 90 ngày) ----
 
-  @Cron(CronExpression.EVERY_DAY_AT_3AM)
+  @Cron(CronExpression.EVERY_DAY_AT_3AM, { timeZone: APP_TIMEZONE })
   async decayTaste(): Promise<{ pruned: number }> {
     let pruned = 0;
     const profiles = await this.tasteRepo.find();

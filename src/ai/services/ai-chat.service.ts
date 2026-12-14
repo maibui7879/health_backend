@@ -26,6 +26,7 @@ import {
   truncateForPrompt,
 } from '../prompts/ai-chat.system';
 import type { ChatRequestDto } from '../dto/chat-request.dto';
+import { APP_TIMEZONE, localDate } from '../../common/utils/local-date';
 import { AiConversation } from '../entities/ai-conversation.entity';
 import { AiMessage } from '../entities/ai-message.entity';
 import { LocalizationService } from '../../i18n/services/localization.service';
@@ -290,7 +291,7 @@ export class AiChatService {
   // Cron hàng tuần (Phase 8): tóm tắt sở thích từ chat 7 ngày qua → lưu
   // chat_summary để RAG vào suggest-menu/plan. Token nhỏ (≤200/call),
   // tối đa 50 user/lần, lỗi từng user không chặn cả đợt.
-  @Cron('0 4 * * 0')
+  @Cron('0 4 * * 0', { timeZone: APP_TIMEZONE })
   async summarizeChats(): Promise<{ summarized: number }> {
     let summarized = 0;
     try {
@@ -365,7 +366,7 @@ export class AiChatService {
   // Pre-injection: fetch sẵn profile + kcal hôm nay (query local rẻ),
   // nhét thẳng vào system prompt thay vì tool-calling tốn 2x token.
   private async buildContext(userId: string): Promise<PreInjectedContext> {
-    const today = new Date().toISOString().split('T')[0];
+    const today = localDate();
     const lang = this.i18n.lang();
     const en = lang === 'en';
     try {

@@ -34,7 +34,7 @@ export class Reminder {
   @Column({ type: 'enum', enum: ReminderType })
   type!: ReminderType;
 
-  // Giờ local dạng HH:mm. V1: server so theo giờ UTC — FE tự đổi sang UTC.
+  // Giờ local Việt Nam dạng HH:mm; server so theo Asia/Ho_Chi_Minh.
   @Column({ type: 'varchar', length: 5 })
   time!: string;
 

@@ -11,6 +11,24 @@ export function localDate(now = new Date()): string {
   }).format(now);
 }
 
+export function localTime(now = new Date()): string {
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: APP_TIMEZONE,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(now);
+}
+
+/** ISO weekday in the application timezone: Monday=1 ... Sunday=7. */
+export function localWeekday(now = new Date()): number {
+  const weekday = new Intl.DateTimeFormat('en-US', {
+    timeZone: APP_TIMEZONE,
+    weekday: 'short',
+  }).format(now);
+  return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(weekday);
+}
+
 export function dateRange(from?: string, to?: string): string[] {
   const end = to ?? localDate();
   for (const value of [from, end].filter((v): v is string => v !== undefined)) {
