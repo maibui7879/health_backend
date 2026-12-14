@@ -179,6 +179,7 @@ describe('RemindersService', () => {
           to: 'ExponentPushToken[abc]',
           title: 'reminders.defaultWaterTitle',
           body: 'reminders.defaultWaterBody',
+          data: { route: '/reminders', type: 'REMINDER' },
         },
       ]);
     });

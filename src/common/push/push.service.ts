@@ -16,7 +16,12 @@ export class PushService {
   }
 
   async sendMany(
-    messages: { to: string; title: string; body: string }[],
+    messages: {
+      to: string;
+      title: string;
+      body: string;
+      data?: Record<string, string>;
+    }[],
   ): Promise<{ sent: number; invalidTokens: string[] }> {
     const expoMessages = messages.filter((m) => Expo.isExpoPushToken(m.to));
     const fcmMessages = messages.filter((m) => !Expo.isExpoPushToken(m.to));
@@ -72,7 +77,8 @@ export class PushService {
               body: JSON.stringify({
                 message: {
                   token: message.to,
-                  notification: { title: message.title, body: message.body },
+                notification: { title: message.title, body: message.body },
+                data: message.data,
                 },
               }),
               signal: AbortSignal.timeout(15000),

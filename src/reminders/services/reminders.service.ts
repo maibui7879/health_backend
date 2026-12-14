@@ -144,7 +144,12 @@ export class RemindersService {
 
     if (due.length === 0) return { sent: 0 };
 
-    const messages: { to: string; title: string; body: string }[] = [];
+    const messages: {
+      to: string;
+      title: string;
+      body: string;
+      data?: Record<string, string>;
+    }[] = [];
     const fired: { user_id: string; title: string; body: string }[] = [];
     const firedIds: string[] = [];
     for (const r of due) {
@@ -196,7 +201,12 @@ export class RemindersService {
       firedIds.push(r.id);
       const token = user?.device_token;
       if (!token || !this.pushService.isPushToken(token)) continue;
-      messages.push({ to: token, title, body });
+      messages.push({
+        to: token,
+        title,
+        body,
+        data: { route: '/reminders', type: 'REMINDER' },
+      });
     }
 
     for (const f of fired) {

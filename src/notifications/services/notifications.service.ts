@@ -57,7 +57,17 @@ export class NotificationsService {
       const token = user.device_token;
       if (token && this.push.isPushToken(token)) {
         const { invalidTokens } = await this.push.sendMany([
-          { to: token, title: saved.title, body: saved.body ?? '' },
+          {
+            to: token,
+            title: saved.title,
+            body: saved.body ?? '',
+            data: Object.fromEntries(
+              Object.entries(input.data ?? {}).map(([key, value]) => [
+                key,
+                String(value),
+              ]),
+            ),
+          },
         ]);
         if (invalidTokens.length > 0) {
           await this.userRepo.update(userId, { device_token: null });
