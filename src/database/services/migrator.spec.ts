@@ -58,8 +58,8 @@ describe('runMigrations', () => {
     const inserts = executed.filter((s) =>
       s.startsWith('INSERT INTO schema_migrations'),
     );
-    // Keep this in sync with the migration directory; 035 adds scan portions.
-    expect(inserts).toHaveLength(34);
+    // Keep this in sync with the migration directory; 036 adds admin audit logs.
+    expect(inserts).toHaveLength(35);
     // Repair chạy từng câu sau cùng — vẫn phải có câu vá bảng OTP.
     expect(executed.some((s) => s.includes('password_reset_otps'))).toBe(true);
   });
@@ -100,6 +100,7 @@ describe('runMigrations', () => {
       '033-normalize-food-preferences.sql',
       '034-schedule-preferences.sql',
       '035-food-scan-portions.sql',
+      '036-admin-audit-logs.sql',
     ];
     await runMigrations();
     const executed: string[] = query.mock.calls.map(
