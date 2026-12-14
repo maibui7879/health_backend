@@ -74,6 +74,14 @@ export class ReportsService {
         status: ReportStatus.PENDING,
       }),
     );
+    void this.notifications
+      .notifyAdmins({
+        type: NotificationType.SYSTEM,
+        title: { vi: 'Có báo cáo mới cần xử lý', en: 'New report needs review' },
+        body: { vi: 'Một báo cáo mới đang chờ admin xem xét.', en: 'A new report is waiting for admin review.' },
+        data: { route: '/admin/reports', report_id: saved.id },
+      })
+      .catch(() => undefined);
     return {
       message: this.i18n.t('reports.submitted'),
       report: saved,

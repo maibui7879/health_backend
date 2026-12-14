@@ -8,9 +8,13 @@ import { Food } from '../nutrition/entities/food.entity';
 import { ExerciseTemplate } from '../workout/entities/exercise-template.entity';
 import { ReportCase } from '../moderation/entities/report-case.entity';
 import { FoodSubmission } from '../nutrition/entities/food-submission.entity';
+import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([AdminAuditLog, User, Food, ExerciseTemplate, ReportCase, FoodSubmission])],
+  imports: [
+    TypeOrmModule.forFeature([AdminAuditLog, User, Food, ExerciseTemplate, ReportCase, FoodSubmission]),
+    NotificationsModule,
+  ],
   controllers: [AdminController],
   providers: [AdminService],
 })

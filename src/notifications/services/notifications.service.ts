@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { PushService } from '../../common/push/push.service';
 import { User } from '../../users/entities/user.entity';
+import { UserRole } from '../../users/entities/user.entity';
 import { UserSetting } from '../../users/entities/user-setting.entity';
 import {
   AppNotification,
@@ -64,6 +65,20 @@ export class NotificationsService {
       }
     }
     return saved;
+  }
+
+  /**
+   * Tạo notification in-app cho toàn bộ admin đang hoạt động.
+   * Admin dashboard chỉ dùng notification trên web nên mặc định tắt push.
+   */
+  async notifyAdmins(input: NotifyInput) {
+    const admins = await this.userRepo.find({
+      where: { role: UserRole.ADMIN, status: 'ACTIVE' },
+      select: { id: true },
+    });
+    return Promise.all(
+      admins.map((admin) => this.notify(admin.id, { ...input, push: false })),
+    );
   }
 
   list(userId: string, limit = 20, offset = 0, unreadOnly = false) {

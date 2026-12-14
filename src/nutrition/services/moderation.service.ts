@@ -40,6 +40,14 @@ export class ModerationService {
       status: SubmissionStatus.PENDING,
     });
     const saved = await this.submissionRepo.save(submission);
+    void this.notifications
+      .notifyAdmins({
+        type: NotificationType.SYSTEM,
+        title: { vi: 'Có món ăn mới chờ duyệt', en: 'New food submission to review' },
+        body: { vi: `${saved.food_name_vi} đang chờ admin duyệt.`, en: `${saved.food_name_vi} is waiting for admin review.` },
+        data: { route: '/admin/food-submissions', submission_id: saved.id },
+      })
+      .catch(() => undefined);
     return { message: this.i18n.t('foods.submitted'), submission: saved };
   }
 

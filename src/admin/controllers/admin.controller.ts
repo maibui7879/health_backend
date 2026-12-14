@@ -6,7 +6,7 @@ import { Roles } from '../../auth/decorators/roles.decorator';
 import { RolesGuard } from '../../auth/guards/roles.guard';
 import { UserRole } from '../../users/entities/user.entity';
 import { AdminService } from '../services/admin.service';
-import { AdminAuditQueryDto, AdminFoodDto, AdminFoodPatchDto, AdminUserQueryDto, AdminUserRoleDto, AdminUserStatusDto, AdminWorkoutTemplateDto, AdminWorkoutTemplatePatchDto } from '../dto/admin.dto';
+import { AdminAuditQueryDto, AdminFoodDto, AdminFoodPatchDto, AdminNotificationQueryDto, AdminUserQueryDto, AdminUserRoleDto, AdminUserStatusDto, AdminWorkoutTemplateDto, AdminWorkoutTemplatePatchDto } from '../dto/admin.dto';
 
 @ApiTags('Admin')
 @ApiBearerAuth()
@@ -56,4 +56,24 @@ export class AdminController {
 
   @Get('audit-logs')
   auditLogs(@Query() query: AdminAuditQueryDto) { return this.admin.listAuditLogs(query); }
+
+  @Get('notifications')
+  notifications(@CurrentUser('sub') adminId: string, @Query() query: AdminNotificationQueryDto) {
+    return this.admin.listNotifications(adminId, query);
+  }
+
+  @Get('notifications/unread-count')
+  unreadNotifications(@CurrentUser('sub') adminId: string) {
+    return this.admin.unreadNotificationCount(adminId);
+  }
+
+  @Patch('notifications/:id/read')
+  markNotificationRead(@CurrentUser('sub') adminId: string, @Param('id') id: string) {
+    return this.admin.markNotificationRead(adminId, id);
+  }
+
+  @Post('notifications/read-all')
+  markAllNotificationsRead(@CurrentUser('sub') adminId: string) {
+    return this.admin.markAllNotificationsRead(adminId);
+  }
 }

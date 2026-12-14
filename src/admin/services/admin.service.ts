@@ -8,6 +8,8 @@ import { ReportCase, ReportStatus } from '../../moderation/entities/report-case.
 import { FoodSubmission, SubmissionStatus } from '../../nutrition/entities/food-submission.entity';
 import { AdminAuditLog } from '../entities/admin-audit-log.entity';
 import { AdminAuditQueryDto, AdminFoodDto, AdminFoodPatchDto, AdminUserQueryDto, AdminWorkoutTemplateDto, AdminWorkoutTemplatePatchDto } from '../dto/admin.dto';
+import { AdminNotificationQueryDto } from '../dto/admin.dto';
+import { NotificationsService } from '../../notifications/services/notifications.service';
 
 @Injectable()
 export class AdminService {
@@ -18,6 +20,7 @@ export class AdminService {
     @InjectRepository(ReportCase) private readonly reports: Repository<ReportCase>,
     @InjectRepository(FoodSubmission) private readonly submissions: Repository<FoodSubmission>,
     @InjectRepository(AdminAuditLog) private readonly audit: Repository<AdminAuditLog>,
+    private readonly notifications: NotificationsService,
   ) {}
 
   private async log(adminId: string, action: string, targetType: string, targetId: string | null, metadata?: Record<string, unknown>) {
@@ -114,5 +117,26 @@ export class AdminService {
 
   listAuditLogs(query: AdminAuditQueryDto) {
     return this.audit.findAndCount({ where: { ...(query.action ? { action: query.action } : {}), ...(query.target_type ? { target_type: query.target_type } : {}), ...(query.admin_id ? { admin_id: query.admin_id } : {}) }, order: { created_at: 'DESC' }, skip: query.offset, take: query.limit }).then(([items, total]) => ({ items, total, offset: query.offset, limit: query.limit }));
+  }
+
+  listNotifications(adminId: string, query: AdminNotificationQueryDto) {
+    return this.notifications.list(
+      adminId,
+      query.limit,
+      query.offset,
+      query.unread === 'true',
+    );
+  }
+
+  unreadNotificationCount(adminId: string) {
+    return this.notifications.unreadCount(adminId);
+  }
+
+  markNotificationRead(adminId: string, id: string) {
+    return this.notifications.markRead(adminId, id);
+  }
+
+  markAllNotificationsRead(adminId: string) {
+    return this.notifications.markAllRead(adminId);
   }
 }

@@ -73,3 +73,9 @@ export class AdminAuditQueryDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) offset = 0;
   @IsOptional() @Type(() => Number) @IsInt() @Max(100) @Min(1) limit = 50;
 }
+
+export class AdminNotificationQueryDto {
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) offset = 0;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(50) limit = 20;
+  @IsOptional() @IsIn(['true', 'false']) unread?: string;
+}

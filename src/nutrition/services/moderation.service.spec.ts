@@ -38,7 +38,10 @@ describe('ModerationService', () => {
         { provide: getRepositoryToken(Food), useValue: mockFoodRepo },
         {
           provide: NotificationsService,
-          useValue: { notify: jest.fn(() => Promise.resolve(null)) },
+          useValue: {
+            notify: jest.fn(() => Promise.resolve(null)),
+            notifyAdmins: jest.fn(() => Promise.resolve([])),
+          },
         },
       ],
     }).compile();
