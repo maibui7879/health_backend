@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import { shiftDate } from '../../common/utils/local-date';
 import { ReplanPreviewDto } from '../dto/replan.dto';
 import { normalizeMacros, sumMacros } from './macros';
+import { applyPlanSchedule, SchedulePreferences } from '../../ai/utils/plan-schedule';
 
 type Portion = Record<string, unknown>;
 export interface ReplanDay extends Record<string, unknown> {
@@ -31,6 +32,7 @@ export function adjustRemaining(
   states: ReplanState[],
   target: number,
   workoutActual: ReplanWorkoutActual[] = [],
+  schedulePreferences: SchedulePreferences | null = null,
 ) {
   const days = structuredClone(items);
   const index = Math.round(
@@ -43,9 +45,9 @@ export function adjustRemaining(
   const warnings = [
     'PORTION_ADJUSTMENT_ONLY',
     'DIARY_MAY_BE_INCOMPLETE',
-    'WORKOUT_NOT_REPLANNED',
     'TDEE_ACTIVITY_ALREADY_INCLUDED',
   ];
+  if (request.replan_workout !== true) warnings.push('WORKOUT_NOT_REPLANNED');
   const kcalOf = (meal: Portion) => {
     const parts = Array.isArray(meal.items)
       ? (meal.items as Portion[])
@@ -81,6 +83,44 @@ export function adjustRemaining(
         date: shiftDate(start, days.length),
       });
     }
+  }
+
+  const changedWorkouts: { date: string; before: Record<string, unknown>; after: Record<string, unknown> }[] = [];
+  if (request.replan_workout === true) {
+    const futureDays = days.slice(index);
+    const scheduledDays = applyPlanSchedule(futureDays, {
+      startDate: request.date,
+      preferences: schedulePreferences,
+    });
+    scheduledDays.forEach((scheduledDay, offset) => {
+      const dayIndex = index + offset;
+      const before = days[dayIndex].workout as Record<string, unknown> | undefined;
+      const after = scheduledDay.workout as Record<string, unknown> | undefined;
+      if (!before || !after) return;
+      const beforeStart = String(before.start_time ?? before.scheduled_time ?? '');
+      const afterStart = String(after.start_time ?? after.scheduled_time ?? '');
+      const beforeEnd = String(before.end_time ?? '');
+      const afterEnd = String(after.end_time ?? '');
+      if (beforeStart === afterStart && beforeEnd === afterEnd) return;
+      days[dayIndex].workout = after;
+      const date = shiftDate(start, dayIndex);
+      changedWorkouts.push({ date, before, after });
+      if (Array.isArray(days[dayIndex].schedule)) {
+        const entries = (days[dayIndex].schedule as Record<string, unknown>[]).filter(
+          (entry) => entry.type !== 'WORKOUT',
+        );
+        entries.push({
+          type: 'WORKOUT',
+          key: after.template_code ?? after.activity_type ?? after.activity,
+          title: after.activity ?? after.name,
+          start_time: after.start_time,
+          end_time: after.end_time,
+        });
+        days[dayIndex].schedule = entries.sort((a, b) =>
+          String(a.start_time ?? '').localeCompare(String(b.start_time ?? '')),
+        );
+      }
+    });
   }
   const changed: { date: string; meal_index: number }[] = [];
   let reduction = 0;
@@ -175,7 +215,9 @@ export function adjustRemaining(
       observed_excess_kcal: Math.round(excess),
       estimated_reduction_kcal: Math.round(reduction),
       changed_meals: changed,
-      workout_replanned: false,
+      workout_replan_requested: request.replan_workout === true,
+      workout_replanned: changedWorkouts.length > 0,
+      changed_workouts: changedWorkouts,
       workout_burned_kcal: Math.round(
         workoutActual.reduce((sum, item) => sum + Math.max(0, item.burned_kcal), 0),
       ),

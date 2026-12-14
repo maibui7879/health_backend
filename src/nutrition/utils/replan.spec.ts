@@ -93,4 +93,35 @@ describe('remaining meal adjustment', () => {
     expect(result.items[4].meals[0].protein_g).toBeNull();
     expect(result.items[4].macros_complete).toBe(false);
   });
+
+  it('replans future workout time only when explicitly enabled', () => {
+    const original = days();
+    original.forEach((day) => {
+      day.workout = {
+        activity: 'Strength training',
+        duration_minutes: 45,
+        scheduled_time: '08:00',
+        start_time: '08:00',
+        end_time: '08:45',
+      };
+      day.schedule = [
+        { type: 'MEAL', start_time: '07:30', end_time: '07:30' },
+        { type: 'WORKOUT', start_time: '08:00', end_time: '08:45' },
+      ];
+    });
+    const result = adjustRemaining(
+      original,
+      '2026-01-01',
+      { ...request, replan_workout: true },
+      [],
+      [],
+      1800,
+      [],
+      { wake_time: '06:30', sleep_time: '23:00', workout_preference: 'EVENING' },
+    );
+    expect(result.summary.workout_replanned).toBe(true);
+    expect(result.summary.changed_workouts).toHaveLength(4);
+    expect(result.items[3].workout.start_time).toBe('20:00');
+    expect(result.warnings).not.toContain('WORKOUT_NOT_REPLANNED');
+  });
 });

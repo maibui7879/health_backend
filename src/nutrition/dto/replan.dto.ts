@@ -9,6 +9,7 @@ import {
   Min,
   ValidateIf,
 } from 'class-validator';
+import { Transform } from 'class-transformer';
 
 export class ReplanPreviewDto {
   @ApiProperty({ example: '2026-12-06' })
@@ -34,6 +35,14 @@ export class ReplanPreviewDto {
   @Min(1)
   @Max(14)
   extend_days?: number;
+
+  @ApiPropertyOptional({
+    default: false,
+    description:
+      'Cho phép điều chỉnh giờ/bài tập workout trong các ngày chưa hoàn thành. Mặc định giữ nguyên workout.',
+  })
+  @Transform(({ value }) => value === true || value === 'true')
+  replan_workout?: boolean;
 }
 
 export class ApplyReplanDto {

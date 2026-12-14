@@ -65,12 +65,20 @@ export class ReplanService {
     );
     const me = await this.users.getMe(userId);
     const target = Number(me.profile?.daily_kcal_target);
+    const schedulePreferences = me.setting?.schedule_preferences ?? null;
     const fingerprint = createHash('sha256')
       .update(
-        JSON.stringify({ plan, diary, states, target, today: localDate() }),
+        JSON.stringify({
+          plan,
+          diary,
+          states,
+          target,
+          schedulePreferences,
+          today: localDate(),
+        }),
       )
       .digest('hex');
-    return { plan, diary, states, target, workoutActual, fingerprint };
+    return { plan, diary, states, target, workoutActual, schedulePreferences, fingerprint };
   }
 
   async preview(userId: string, id: string, dto: ReplanPreviewDto) {
@@ -78,7 +86,7 @@ export class ReplanService {
     if (dto.date < localDate())
       throw new BadRequestException('Chỉ điều chỉnh từ hôm nay trở đi.');
     return this.plans.manager.transaction('SERIALIZABLE', async (manager) => {
-      const { plan, diary, states, target, workoutActual, fingerprint } = await this.context(
+      const { plan, diary, states, target, workoutActual, schedulePreferences, fingerprint } = await this.context(
         manager,
         userId,
         id,
@@ -93,6 +101,7 @@ export class ReplanService {
         states,
         target,
         workoutActual,
+        schedulePreferences,
       );
       const after = {
         ...result,

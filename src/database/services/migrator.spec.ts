@@ -59,7 +59,7 @@ describe('runMigrations', () => {
       s.startsWith('INSERT INTO schema_migrations'),
     );
     // Keep this in sync with the migration directory; 036 has two migration files.
-    expect(inserts).toHaveLength(36);
+    expect(inserts).toHaveLength(42);
     // Repair chạy từng câu sau cùng — vẫn phải có câu vá bảng OTP.
     expect(executed.some((s) => s.includes('password_reset_otps'))).toBe(true);
   });
@@ -102,6 +102,12 @@ describe('runMigrations', () => {
       '035-food-scan-portions.sql',
       '036-admin-audit-logs.sql',
       '036-food-images-4.sql',
+      '037-food-images-openverse.sql',
+      '038-food-images-fallback.sql',
+      '039-catalog-expansion.sql',
+      '040-catalog-expansion-2.sql',
+      '041-ingredients-seasonings.sql',
+      '042-catalog-expansion-4.sql',
     ];
     await runMigrations();
     const executed: string[] = query.mock.calls.map(
