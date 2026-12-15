@@ -66,8 +66,17 @@ function successEnvelope(
       },
       data: dataSchema ?? {
         oneOf: [
-          { type: 'object', additionalProperties: true },
-          { type: 'array', items: {} },
+          { type: 'object', properties: { message: { type: 'string' } } },
+          {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                id: { type: 'string', nullable: true },
+                message: { type: 'string', nullable: true },
+              },
+            },
+          },
           { type: 'string' },
           { type: 'number' },
           { type: 'boolean' },
@@ -212,6 +221,85 @@ const workoutData: SchemaObject = schema({
   logged_at: { type: 'string', format: 'date-time' },
 });
 
+const planMealData: SchemaObject = schema({
+  meal_type: { type: 'string', example: 'LUNCH' },
+  suggestion: { type: 'string', example: 'Cơm gạo lứt với ức gà' },
+  kcal: { type: 'number', example: 620 },
+  protein_g: { type: 'number', nullable: true, example: 35 },
+  carbs_g: { type: 'number', nullable: true, example: 70 },
+  fat_g: { type: 'number', nullable: true, example: 18 },
+  status: { type: 'string', nullable: true, example: 'PENDING' },
+});
+
+const planWorkoutData: SchemaObject = schema({
+  activity: { type: 'string', example: 'Đi bộ nhanh' },
+  activity_type: { type: 'string', nullable: true, example: 'WALKING' },
+  duration_minutes: { type: 'integer', example: 30 },
+  burned_kcal: { type: 'number', nullable: true, example: 180 },
+  note: { type: 'string', nullable: true },
+  status: { type: 'string', nullable: true, example: 'PENDING' },
+});
+
+const planDayData: SchemaObject = schema({
+  day: { type: 'integer', example: 1 },
+  date: { type: 'string', format: 'date', nullable: true },
+  meals: { type: 'array', items: planMealData },
+  workout: { ...planWorkoutData, nullable: true },
+  workouts: { type: 'array', items: planWorkoutData, nullable: true },
+  tip: { type: 'string', nullable: true },
+});
+
+const planSummaryData: SchemaObject = schema({
+  date: { type: 'string', format: 'date' },
+  plan_id: { type: 'string', format: 'uuid' },
+  planned: { type: 'object', properties: {
+    kcal: { type: 'number' },
+    protein_g: { type: 'number', nullable: true },
+    carbs_g: { type: 'number', nullable: true },
+    fat_g: { type: 'number', nullable: true },
+    meals: { type: 'array', items: planMealData },
+    workout: { ...planWorkoutData, nullable: true },
+  } },
+  actual: { type: 'object', properties: {
+    kcal: { type: 'number' },
+    kcal_diff: { type: 'number' },
+    meals: { type: 'array', items: schema({
+      meal_type: { type: 'string' },
+      kcal: { type: 'number' },
+      items: { type: 'array', items: { type: 'string' } },
+    }) },
+    workouts: { type: 'array', items: planWorkoutData },
+    workout_minutes: { type: 'number' },
+    water_ml: { type: 'number' },
+    water_target_ml: { type: 'number' },
+    weight_kg: { type: 'number', nullable: true },
+  } },
+  scores: { type: 'object', properties: {
+    kcal: { type: 'number', nullable: true },
+    workout: { type: 'number', nullable: true },
+    water: { type: 'number', nullable: true },
+    overall: { type: 'number', nullable: true },
+  } },
+  verdict: { type: 'string', enum: ['ON_TRACK', 'SLIGHTLY_OFF', 'OFF_TRACK', 'NO_DATA'] },
+});
+
+const diaryMealData: SchemaObject = schema({
+  id: { type: 'string', format: 'uuid' },
+  meal_type: { type: 'string', example: 'BREAKFAST' },
+  meal_kcal: { type: 'number', example: 420 },
+  total_protein_g: { type: 'number', nullable: true },
+  total_carbs_g: { type: 'number', nullable: true },
+  total_fat_g: { type: 'number', nullable: true },
+  is_safe: { type: 'boolean', nullable: true },
+  items: { type: 'array', items: schema({
+    food_name_vi: { type: 'string' },
+    estimated_kcal: { type: 'number' },
+    weight_g: { type: 'number', nullable: true },
+    is_allergen: { type: 'boolean' },
+    warnings: { type: 'array', items: { type: 'string' } },
+  }) },
+});
+
 function routeDataSchema(path: string): RouteSchema | undefined {
   if (/^\/auth\/(login|register|register\/verify-otp|refresh|google\/login)$/.test(path)) {
     return { $ref: '#/components/schemas/AuthResponseDto' };
@@ -244,16 +332,27 @@ function routeDataSchema(path: string): RouteSchema | undefined {
         water_target_ml: { type: 'number', example: 2000 },
         kcal_target: { type: 'number', example: 1650 },
       }),
-      meals: { type: 'array', items: { type: 'object', additionalProperties: true } },
+      meals: { type: 'array', items: diaryMealData },
       workouts: { type: 'array', items: workoutData },
-      reminders: { type: 'array', items: { type: 'object', additionalProperties: true } },
+      reminders: { type: 'array', items: schema({
+        id: { type: 'string', format: 'uuid' },
+        type: { type: 'string' },
+        time: { type: 'string' },
+        enabled: { type: 'boolean' },
+      }) },
     });
   }
   if (path === '/wellness/stats') {
     return schema({
       from: { type: 'string', format: 'date' },
       to: { type: 'string', format: 'date' },
-      days: { type: 'array', items: { type: 'object', additionalProperties: true } },
+      days: { type: 'array', items: schema({
+        date: { type: 'string', format: 'date' },
+        kcal_in: { type: 'number' },
+        kcal_out: { type: 'number' },
+        water_ml: { type: 'number' },
+        weight_kg: { type: 'number', nullable: true },
+      }) },
       has_data: { type: 'boolean' },
       water_streak: { type: 'integer', example: 3 },
     });
@@ -265,7 +364,17 @@ function routeDataSchema(path: string): RouteSchema | undefined {
       total_protein_g: { type: 'number', example: 52 },
       total_carbs_g: { type: 'number', example: 110 },
       total_fat_g: { type: 'number', example: 30 },
-      diary: { type: 'object', additionalProperties: { type: 'array', items: { type: 'object', additionalProperties: true } } },
+      diary: {
+        type: 'object',
+        properties: {
+          BREAKFAST: { type: 'array', items: diaryMealData },
+          LUNCH: { type: 'array', items: diaryMealData },
+          DINNER: { type: 'array', items: diaryMealData },
+          SNACK: { type: 'array', items: diaryMealData },
+          PRE_WORKOUT: { type: 'array', items: diaryMealData },
+          POST_WORKOUT: { type: 'array', items: diaryMealData },
+        },
+      },
       warnings: { type: 'array', items: { type: 'string' } },
     });
   }
@@ -282,7 +391,7 @@ function routeDataSchema(path: string): RouteSchema | undefined {
       date: { type: 'string', format: 'date' },
       meal_type: { type: 'string', example: 'LUNCH' },
       meal_kcal: { type: 'number', example: 620 },
-      items: { type: 'array', items: { type: 'object', additionalProperties: true } },
+      items: { type: 'array', items: diaryMealData },
     }) };
   }
   if (path === '/nutrition/stats/weekly') {
@@ -343,7 +452,7 @@ function routeDataSchema(path: string): RouteSchema | undefined {
   }
   if (path === '/notifications') {
     return schema({
-      items: { type: 'array', items: { type: 'object', additionalProperties: true } },
+      items: { type: 'array', items: foodData },
       total: { type: 'integer' },
       unread_count: { type: 'integer' },
       limit: { type: 'integer' },
@@ -387,7 +496,11 @@ function routeDataSchema(path: string): RouteSchema | undefined {
       : schema({
           id: { type: 'string', format: 'uuid' },
           content: { type: 'string' },
-          author: { type: 'object', additionalProperties: true },
+      author: { type: 'object', properties: {
+        id: { type: 'string', format: 'uuid' },
+        full_name: { type: 'string', nullable: true },
+        avatar_url: { type: 'string', nullable: true },
+      } },
           created_at: { type: 'string', format: 'date-time' },
         });
   }
@@ -400,7 +513,13 @@ function routeDataSchema(path: string): RouteSchema | undefined {
   }
   if (path === '/ai/analyze-food') {
     return schema({
-      foods: { type: 'array', items: { type: 'object', additionalProperties: true } },
+      foods: { type: 'array', items: schema({
+        food_name_vi: { type: 'string' },
+        confidence: { type: 'number', example: 0.94 },
+        estimated_weight_g: { type: 'number', nullable: true },
+        estimated_kcal: { type: 'number', nullable: true },
+        warnings: { type: 'array', items: { type: 'string' } },
+      }) },
       allergy_warnings: { type: 'array', items: { type: 'string' } },
     });
   }
@@ -409,7 +528,7 @@ function routeDataSchema(path: string): RouteSchema | undefined {
       title: { type: 'string' },
       date_from: { type: 'string', format: 'date' },
       date_to: { type: 'string', format: 'date' },
-      days: { type: 'array', items: { type: 'object', additionalProperties: true } },
+      days: { type: 'array', items: planDayData },
     });
   }
   if (path === '/ai/conversations') {
@@ -422,7 +541,12 @@ function routeDataSchema(path: string): RouteSchema | undefined {
   if (path === '/ai/conversations/{id}') {
     return schema({
       id: { type: 'string', format: 'uuid' },
-      messages: { type: 'array', items: { type: 'object', additionalProperties: true } },
+      messages: { type: 'array', items: schema({
+        id: { type: 'string', format: 'uuid' },
+        role: { type: 'string', enum: ['user', 'assistant'] },
+        content: { type: 'string' },
+        created_at: { type: 'string', format: 'date-time' },
+      }) },
     });
   }
   if (path === '/nutrition/plans') {
@@ -447,10 +571,10 @@ function routeDataSchema(path: string): RouteSchema | undefined {
       id: { type: 'string', format: 'uuid', nullable: true },
       status: { type: 'string', example: 'ACTIVE' },
       date: { type: 'string', format: 'date', nullable: true },
-      days: { type: 'array', items: { type: 'object', additionalProperties: true } },
-      meals: { type: 'array', items: { type: 'object', additionalProperties: true } },
-      workouts: { type: 'array', items: { type: 'object', additionalProperties: true } },
-      summary: { type: 'object', additionalProperties: true, nullable: true },
+      days: { type: 'array', items: planDayData },
+      meals: { type: 'array', items: diaryMealData },
+      workouts: { type: 'array', items: workoutData },
+      summary: { ...planSummaryData, nullable: true },
     });
   }
   if (path.includes('/read') || path.includes('/logout') || path.includes('/viewed')) {
