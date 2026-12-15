@@ -38,6 +38,27 @@ export class PlanExerciseDto {
 }
 
 export class PlanWorkoutDto {
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'ID bài tập trong exercise_templates; null nếu là workout custom.',
+  })
+  template_id?: string | null;
+
+  @ApiPropertyOptional({
+    example: 'RUN-EASY-01',
+    description: 'Mã ổn định của workout template trong catalog.',
+  })
+  template_code?: string | null;
+
+  @ApiPropertyOptional({ example: 'RUNNING' })
+  activity_type?: string | null;
+
+  @ApiPropertyOptional({ example: 'Chạy nhẹ' })
+  activity?: string | null;
+
+  @ApiPropertyOptional({ example: 'Chạy nhẹ' })
+  name?: string | null;
+
   @ApiProperty({ example: 'Tập thân dưới' })
   focus!: string;
 
@@ -49,6 +70,9 @@ export class PlanWorkoutDto {
 
   @ApiPropertyOptional({ example: 220 })
   estimated_kcal_burn?: number;
+
+  @ApiPropertyOptional({ example: 220 })
+  estimated_burned_kcal?: number;
 
   @ApiProperty({ example: 'Xoay khớp + đi bộ nhanh 5 phút' })
   warmup!: string;
@@ -73,6 +97,18 @@ export class PlanWorkoutDto {
 
   @ApiPropertyOptional({ example: 'Ngoài giờ làm' })
   schedule_reason?: string;
+
+  @ApiPropertyOptional({ nullable: true, example: 'https://example.com/run.mp4' })
+  demo_video_url?: string | null;
+
+  @ApiPropertyOptional({ nullable: true, example: '🏃' })
+  cover_emoji?: string | null;
+
+  @ApiPropertyOptional({ type: [String], example: ['LEGS', 'CARDIO'] })
+  muscle_groups?: string[];
+
+  @ApiPropertyOptional({ example: 'EASY' })
+  difficulty?: string | null;
 }
 
 export class PlanScheduleEntryDto {

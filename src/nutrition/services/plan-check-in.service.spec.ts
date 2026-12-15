@@ -1,5 +1,6 @@
 import { PlanCheckInService, scalePlanPortion } from './plan-check-in.service';
 import { NutritionPlan, PlanStatus } from '../entities/nutrition-plan.entity';
+import { localDate } from '../../common/utils/local-date';
 
 describe('plan item check-in', () => {
   const portion = {
@@ -33,17 +34,19 @@ describe('plan item check-in', () => {
       owner?: string;
       status?: PlanStatus;
       weight?: number | null;
+      workout?: Record<string, unknown>;
     } = {},
   ) {
     const plan = {
       user_id: options.owner ?? 'user',
       status: options.status ?? PlanStatus.ACTIVE,
       is_template: false,
-      date_from: '2026-01-01',
-      date_to: '2026-01-07',
+      date_from: options.workout ? localDate() : '2026-01-01',
+      date_to: options.workout ? localDate() : '2026-01-07',
       items: [
         {
           day: 1,
+          ...(options.workout ? { workout: options.workout } : {}),
           meals: [
             {
               ...portion,
@@ -62,6 +65,10 @@ describe('plan item check-in', () => {
           return Promise.resolve([{ id: 'daily' }]);
         if (sql.startsWith('INSERT INTO meals('))
           return Promise.resolve([{ id: 'logged' }]);
+        if (sql.startsWith('INSERT INTO workouts('))
+          return Promise.resolve([{ id: 'workout-logged' }]);
+        if (sql.startsWith('INSERT INTO plan_workout_states('))
+          return Promise.resolve([{ status: 'COMPLETED', workout_id: 'workout-logged' }]);
         return Promise.resolve([]);
       },
     );
@@ -142,5 +149,31 @@ describe('plan item check-in', () => {
     await expect(
       service.checkIn('user', 'plan', { ...request, item_index: 1 }),
     ).rejects.toThrow();
+  });
+
+  it('keeps the exercise template link when checking in a planned workout', async () => {
+    const { service, query } = setup({
+      workout: {
+        template_id: 'template-001',
+        activity_type: 'RUNNING',
+        duration_minutes: 30,
+        burned_kcal: 250,
+      },
+    });
+
+    const result = await service.checkInWorkout('user', 'plan', {
+      date: localDate(),
+      workout_index: 0,
+    });
+
+    expect(result).toMatchObject({
+      status: 'COMPLETED',
+      workout_id: 'workout-logged',
+      template_id: 'template-001',
+    });
+    expect(query).toHaveBeenCalledWith(
+      expect.stringContaining('INSERT INTO workouts('),
+      ['user', 'RUNNING', 30, 250, localDate(), 'template-001'],
+    );
   });
 });

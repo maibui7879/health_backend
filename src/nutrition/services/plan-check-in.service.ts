@@ -407,11 +407,15 @@ export class PlanCheckInService {
       const duration = dto.duration_minutes ?? this.number(workout.duration_minutes, 30);
       const burned = dto.burned_kcal ?? this.number(workout.burned_kcal ?? workout.estimated_burned_kcal, Math.round(duration * 5));
       const activityType = this.activityType(workout.activity_type ?? workout.activity);
+      const templateId =
+        typeof workout.template_id === 'string' && workout.template_id.trim()
+          ? workout.template_id
+          : null;
       await manager.query('INSERT INTO daily_nutritions(user_id,date,total_kcal,total_burned_kcal) VALUES ($1,$2,0,0) ON CONFLICT (user_id,date) DO NOTHING', [userId, dto.date]);
       const rows = await manager.query<{ id: string }[]>(
         `INSERT INTO workouts(user_id,activity_type,duration_minutes,burned_kcal,date,media_url,media_type,media_viewed_at,template_id)
-         VALUES ($1,$2,$3,$4,$5,NULL,NULL,NULL,NULL) RETURNING id`,
-        [userId, activityType, duration, burned, dto.date],
+         VALUES ($1,$2,$3,$4,$5,NULL,NULL,NULL,$6) RETURNING id`,
+        [userId, activityType, duration, burned, dto.date, templateId],
       );
       await manager.query('UPDATE daily_nutritions SET total_burned_kcal=total_burned_kcal+$2,updated_at=now() WHERE user_id=$1 AND date=$3', [userId, burned, dto.date]);
       const stateRows = await manager.query<{ status: string; workout_id: string }[]>(
@@ -421,7 +425,7 @@ export class PlanCheckInService {
          RETURNING status,workout_id`,
         [...key, rows[0].id],
       );
-      return { plan_id: planId, date: dto.date, workout_index: dto.workout_index, status: stateRows[0].status, workout_id: stateRows[0].workout_id, duration_minutes: duration, burned_kcal: burned, activity_type: activityType };
+      return { plan_id: planId, date: dto.date, workout_index: dto.workout_index, status: stateRows[0].status, workout_id: stateRows[0].workout_id, duration_minutes: duration, burned_kcal: burned, activity_type: activityType, template_id: templateId };
     });
   }
 
