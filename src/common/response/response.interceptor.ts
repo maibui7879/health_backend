@@ -33,6 +33,13 @@ export class TransformResponseInterceptor<T> implements NestInterceptor<
 
     return next.handle().pipe(
       map((data: unknown) => {
+        // Chuẩn hóa contract REST: mọi response thành công có body dùng HTTP 200.
+        // Một số POST trong Nest mặc định là 201, nhưng FE dùng một envelope
+        // thống nhất và Swagger cũng được normalize về 200.
+        if (response.statusCode >= 200 && response.statusCode < 300 && response.statusCode !== 204) {
+          response.statusCode = 200;
+        }
+
         if (data && typeof data === 'object' && 'success' in data) {
           return data;
         }

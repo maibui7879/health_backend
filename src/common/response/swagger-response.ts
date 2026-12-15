@@ -2,6 +2,7 @@ import type {
   OpenAPIObject,
   ReferenceObject,
   ResponseObject,
+  ResponsesObject,
   SchemaObject,
 } from '@nestjs/swagger';
 
@@ -156,6 +157,48 @@ function documentErrorResponse(response: ResponseObject): void {
   }
 }
 
+function normalizeSuccessResponses(
+  responses: ResponsesObject,
+): void {
+  if (responses['200']) {
+    return;
+  }
+
+  const successEntry = Object.entries(responses).find(([status, response]) => {
+    const code = Number(status);
+    return (
+      code >= 200 &&
+      code < 300 &&
+      code !== 204 &&
+      response !== undefined &&
+      !('$ref' in response)
+    );
+  });
+
+  if (!successEntry) {
+    return;
+  }
+
+  const [, candidate] = successEntry;
+  if (!candidate || '$ref' in candidate) {
+    return;
+  }
+
+  const response: ResponseObject = candidate;
+  responses['200'] = {
+    ...response,
+    description: response.description ?? 'Thành công.',
+  };
+
+  // 201/202... không còn là public contract sau khi runtime đã normalize về 200.
+  for (const [status] of Object.entries(responses)) {
+    const code = Number(status);
+    if (code >= 201 && code < 300 && code !== 204) {
+      delete responses[status];
+    }
+  }
+}
+
 export function addResponseSchemas(document: OpenAPIObject): void {
   for (const pathItem of Object.values(document.paths)) {
     for (const method of methods) {
@@ -163,6 +206,8 @@ export function addResponseSchemas(document: OpenAPIObject): void {
       if (!operation) {
         continue;
       }
+
+      normalizeSuccessResponses(operation.responses);
 
       for (const [status, response] of Object.entries(operation.responses)) {
         if (!response || '$ref' in response) {

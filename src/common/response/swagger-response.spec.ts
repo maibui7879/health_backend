@@ -114,7 +114,7 @@ describe('addResponseSchemas', () => {
     });
 
     expect(
-      getResponse(document, '/items', 'post', '201').content?.[
+      getResponse(document, '/items', 'post', '200').content?.[
         'application/json'
       ]?.schema,
     ).toMatchObject({
