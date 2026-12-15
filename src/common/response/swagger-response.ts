@@ -112,6 +112,7 @@ function wrapJsonResponse(
   response: ResponseObject,
   statusCode: number,
   document: OpenAPIObject,
+  routeSchema?: RouteSchema,
 ): void {
   if (isEventStream(response.content)) {
     return;
@@ -120,7 +121,7 @@ function wrapJsonResponse(
   if (!response.content) {
     response.content = {
       'application/json': {
-        schema: successEnvelope(statusCode),
+        schema: successEnvelope(statusCode, routeSchema),
       },
     };
     return;
@@ -138,7 +139,7 @@ function wrapJsonResponse(
     if (media.schema && hasSuccessProperty(media.schema, document)) {
       continue;
     }
-    media.schema = successEnvelope(statusCode, media.schema);
+    media.schema = successEnvelope(statusCode, media.schema ?? routeSchema);
   }
 }
 
@@ -155,6 +156,180 @@ function documentErrorResponse(response: ResponseObject): void {
       media.schema = errorEnvelope();
     }
   }
+}
+
+type RouteSchema = SchemaObject | ReferenceObject;
+
+const schema = (
+  properties: Record<string, SchemaObject>,
+): SchemaObject => ({ type: 'object', properties });
+
+const messageData: SchemaObject = schema({
+  message: { type: 'string', example: 'Thao tác thành công.' },
+});
+
+const foodData: SchemaObject = schema({
+  id: { type: 'string', format: 'uuid' },
+  display_name_vi: { type: 'string', example: 'Cơm trắng' },
+  display_name_en: { type: 'string', example: 'White rice' },
+  kcal_per_100g: { type: 'number', example: 130 },
+  protein_per_100g: { type: 'number', example: 2.7 },
+  carbs_per_100g: { type: 'number', example: 28.2 },
+  fat_per_100g: { type: 'number', example: 0.3 },
+  image_url: { type: 'string', nullable: true },
+});
+
+const workoutData: SchemaObject = schema({
+  id: { type: 'string', format: 'uuid' },
+  activity_type: { type: 'string', example: 'RUNNING' },
+  duration_minutes: { type: 'integer', example: 30 },
+  burned_kcal: { type: 'number', example: 250 },
+  date: { type: 'string', format: 'date', example: '2026-12-15' },
+  logged_at: { type: 'string', format: 'date-time' },
+});
+
+function routeDataSchema(path: string): RouteSchema | undefined {
+  if (/^\/auth\/(login|register|register\/verify-otp|refresh|google\/login)$/.test(path)) {
+    return { $ref: '#/components/schemas/AuthResponseDto' };
+  }
+  if (path === '/users/me') {
+    return { $ref: '#/components/schemas/UserMeResponseDto' };
+  }
+  if (path === '/users/allergies') {
+    return schema({ allergies: { type: 'array', items: { type: 'string' } } });
+  }
+  if (path === '/users/food-preferences') {
+    return schema({
+      food_preferences: {
+        type: 'array',
+        items: schema({
+          food_id: { type: 'string', format: 'uuid', nullable: true },
+          food_name_vi: { type: 'string' },
+          preference: { type: 'string', enum: ['LIKE', 'DISLIKE'] },
+        }),
+      },
+    });
+  }
+  if (path === '/wellness/home') {
+    return schema({
+      date: { type: 'string', format: 'date' },
+      progress: schema({
+        kcal_in: { type: 'number', example: 980 },
+        kcal_out: { type: 'number', example: 420 },
+        water_ml: { type: 'number', example: 1250 },
+        water_target_ml: { type: 'number', example: 2000 },
+        kcal_target: { type: 'number', example: 1650 },
+      }),
+      meals: { type: 'array', items: { type: 'object', additionalProperties: true } },
+      workouts: { type: 'array', items: workoutData },
+      reminders: { type: 'array', items: { type: 'object', additionalProperties: true } },
+    });
+  }
+  if (path === '/wellness/stats') {
+    return schema({
+      from: { type: 'string', format: 'date' },
+      to: { type: 'string', format: 'date' },
+      days: { type: 'array', items: { type: 'object', additionalProperties: true } },
+      has_data: { type: 'boolean' },
+      water_streak: { type: 'integer', example: 3 },
+    });
+  }
+  if (path === '/nutrition/daily') {
+    return schema({
+      date: { type: 'string', format: 'date' },
+      total_kcal: { type: 'number', example: 980 },
+      total_protein_g: { type: 'number', example: 52 },
+      total_carbs_g: { type: 'number', example: 110 },
+      total_fat_g: { type: 'number', example: 30 },
+      diary: { type: 'object', additionalProperties: { type: 'array', items: { type: 'object', additionalProperties: true } } },
+      warnings: { type: 'array', items: { type: 'string' } },
+    });
+  }
+  if (path === '/nutrition/stats/weekly') {
+    return { type: 'array', items: schema({
+      date: { type: 'string', format: 'date' },
+      total_kcal: { type: 'number' },
+      total_burned_kcal: { type: 'number' },
+      total_protein_g: { type: 'number' },
+      total_carbs_g: { type: 'number' },
+      total_fat_g: { type: 'number' },
+    }) };
+  }
+  if (path === '/nutrition/targets') {
+    return schema({
+      diet_type: { type: 'string' },
+      daily_kcal_target: { type: 'number' },
+      target_protein_g: { type: 'number' },
+      target_carbs_g: { type: 'number' },
+      target_fat_g: { type: 'number' },
+    });
+  }
+  if (path === '/foods/search' || path === '/foods/semantic-search') {
+    return { type: 'array', items: foodData };
+  }
+  if (path === '/foods/{id}') return foodData;
+  if (path === '/workouts') return { type: 'array', items: workoutData };
+  if (path === '/workouts/streak') {
+    return schema({
+      current_days: { type: 'integer', example: 4 },
+      longest_days: { type: 'integer', example: 12 },
+      today_done: { type: 'boolean', example: false },
+    });
+  }
+  if (path === '/notifications') {
+    return schema({
+      items: { type: 'array', items: { type: 'object', additionalProperties: true } },
+      total: { type: 'integer' },
+      unread_count: { type: 'integer' },
+      limit: { type: 'integer' },
+      offset: { type: 'integer' },
+    });
+  }
+  if (path === '/notifications/unread-count') {
+    return schema({ unread_count: { type: 'integer', example: 2 } });
+  }
+  if (path === '/ai/analyze-food') {
+    return schema({
+      foods: { type: 'array', items: { type: 'object', additionalProperties: true } },
+      allergy_warnings: { type: 'array', items: { type: 'string' } },
+    });
+  }
+  if (path === '/ai/suggest-plan') {
+    return schema({
+      title: { type: 'string' },
+      date_from: { type: 'string', format: 'date' },
+      date_to: { type: 'string', format: 'date' },
+      days: { type: 'array', items: { type: 'object', additionalProperties: true } },
+    });
+  }
+  if (path === '/ai/conversations') {
+    return { type: 'array', items: schema({
+      id: { type: 'string', format: 'uuid' },
+      title: { type: 'string', nullable: true },
+      updated_at: { type: 'string', format: 'date-time' },
+    }) };
+  }
+  if (path === '/ai/conversations/{id}') {
+    return schema({
+      id: { type: 'string', format: 'uuid' },
+      messages: { type: 'array', items: { type: 'object', additionalProperties: true } },
+    });
+  }
+  if (path.includes('/plans')) {
+    return schema({
+      id: { type: 'string', format: 'uuid', nullable: true },
+      status: { type: 'string', example: 'ACTIVE' },
+      date: { type: 'string', format: 'date', nullable: true },
+      days: { type: 'array', items: { type: 'object', additionalProperties: true } },
+      meals: { type: 'array', items: { type: 'object', additionalProperties: true } },
+      workouts: { type: 'array', items: { type: 'object', additionalProperties: true } },
+      summary: { type: 'object', additionalProperties: true, nullable: true },
+    });
+  }
+  if (path.includes('/read') || path.includes('/logout') || path.includes('/viewed')) {
+    return messageData;
+  }
+  return undefined;
 }
 
 function normalizeSuccessResponses(
@@ -200,7 +375,7 @@ function normalizeSuccessResponses(
 }
 
 export function addResponseSchemas(document: OpenAPIObject): void {
-  for (const pathItem of Object.values(document.paths)) {
+  for (const [path, pathItem] of Object.entries(document.paths)) {
     for (const method of methods) {
       const operation = pathItem[method];
       if (!operation) {
@@ -216,7 +391,7 @@ export function addResponseSchemas(document: OpenAPIObject): void {
 
         const statusCode = Number(status);
         if (statusCode >= 200 && statusCode < 300 && statusCode !== 204) {
-          wrapJsonResponse(response, statusCode, document);
+          wrapJsonResponse(response, statusCode, document, routeDataSchema(path));
         } else if (status === 'default' || statusCode >= 400) {
           documentErrorResponse(response);
         }

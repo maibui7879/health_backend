@@ -134,4 +134,42 @@ describe('addResponseSchemas', () => {
         ?.schema,
     ).toEqual({ $ref: '#/components/schemas/AiResponse' });
   });
+
+  it('documents concrete payload fields for core endpoints without manual decorators', () => {
+    const document: OpenAPIObject = {
+      openapi: '3.0.0',
+      info: { title: 'Test API', version: '1.0' },
+      paths: {
+        '/nutrition/daily': {
+          get: { responses: { '200': { description: 'Daily nutrition.' } } },
+        },
+        '/workouts': {
+          get: { responses: { '200': { description: 'Workouts.' } } },
+        },
+      },
+      components: { schemas: {} },
+    };
+
+    addResponseSchemas(document);
+
+    const daily = getResponse(document, '/nutrition/daily', 'get', '200');
+    const dailySchema = daily.content?.['application/json']?.schema as {
+      properties?: { data?: { properties?: Record<string, unknown> } };
+    };
+    expect(dailySchema.properties?.data?.properties).toEqual(
+      expect.objectContaining({
+        date: expect.any(Object),
+        total_kcal: expect.any(Object),
+        diary: expect.any(Object),
+      }),
+    );
+
+    const workouts = getResponse(document, '/workouts', 'get', '200');
+    const workoutSchema = workouts.content?.['application/json']?.schema as {
+      properties?: { data?: { type?: string; items?: unknown } };
+    };
+    expect(workoutSchema.properties?.data).toEqual(
+      expect.objectContaining({ type: 'array', items: expect.any(Object) }),
+    );
+  });
 });
