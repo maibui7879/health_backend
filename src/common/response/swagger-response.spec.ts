@@ -146,6 +146,23 @@ describe('addResponseSchemas', () => {
         '/workouts': {
           get: { responses: { '200': { description: 'Workouts.' } } },
         },
+        '/nutrition/suggest': {
+          get: {
+            responses: {
+              '200': {
+                description: 'Suggestions.',
+                content: {
+                  'application/json': {
+                    schema: {
+                      type: 'array',
+                      items: { type: 'object', additionalProperties: true },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
       },
       components: { schemas: {} },
     };
@@ -170,6 +187,17 @@ describe('addResponseSchemas', () => {
     };
     expect(workoutSchema.properties?.data).toEqual(
       expect.objectContaining({ type: 'array', items: expect.any(Object) }),
+    );
+
+    const suggestions = getResponse(document, '/nutrition/suggest', 'get', '200');
+    const suggestionSchema = suggestions.content?.['application/json']?.schema as {
+      properties?: { data?: { type?: string; items?: { properties?: Record<string, unknown> } } };
+    };
+    expect(suggestionSchema.properties?.data?.items?.properties).toEqual(
+      expect.objectContaining({
+        food: expect.any(Object),
+        score: expect.any(Object),
+      }),
     );
   });
 });

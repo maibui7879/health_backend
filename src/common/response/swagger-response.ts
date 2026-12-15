@@ -108,6 +108,26 @@ function isEventStream(content: ResponseObject['content']): boolean {
   );
 }
 
+function isPlaceholderSchema(value: unknown): boolean {
+  if (!value || typeof value !== 'object' || '$ref' in value) {
+    return false;
+  }
+
+  const candidate = value as SchemaObject;
+  if (
+    candidate.type === 'object' &&
+    !candidate.properties &&
+    candidate.additionalProperties === true
+  ) {
+    return true;
+  }
+
+  return (
+    candidate.type === 'array' &&
+    isPlaceholderSchema(candidate.items)
+  );
+}
+
 function wrapJsonResponse(
   response: ResponseObject,
   statusCode: number,
@@ -139,7 +159,11 @@ function wrapJsonResponse(
     if (media.schema && hasSuccessProperty(media.schema, document)) {
       continue;
     }
-    media.schema = successEnvelope(statusCode, media.schema ?? routeSchema);
+    const payloadSchema =
+      routeSchema && isPlaceholderSchema(media.schema)
+        ? routeSchema
+        : media.schema ?? routeSchema;
+    media.schema = successEnvelope(statusCode, payloadSchema);
   }
 }
 
@@ -245,6 +269,22 @@ function routeDataSchema(path: string): RouteSchema | undefined {
       warnings: { type: 'array', items: { type: 'string' } },
     });
   }
+  if (path === '/nutrition/suggest' || path === '/nutrition/discover') {
+    return { type: 'array', items: schema({
+      food: foodData,
+      score: { type: 'number', example: 0.92 },
+      reasons: { type: 'array', items: { type: 'string' } },
+    }) };
+  }
+  if (path === '/nutrition/history') {
+    return { type: 'array', items: schema({
+      meal_id: { type: 'string', format: 'uuid' },
+      date: { type: 'string', format: 'date' },
+      meal_type: { type: 'string', example: 'LUNCH' },
+      meal_kcal: { type: 'number', example: 620 },
+      items: { type: 'array', items: { type: 'object', additionalProperties: true } },
+    }) };
+  }
   if (path === '/nutrition/stats/weekly') {
     return { type: 'array', items: schema({
       date: { type: 'string', format: 'date' },
@@ -268,7 +308,32 @@ function routeDataSchema(path: string): RouteSchema | undefined {
     return { type: 'array', items: foodData };
   }
   if (path === '/foods/{id}') return foodData;
+  if (path === '/favorites') {
+    return { type: 'array', items: foodData };
+  }
+  if (path === '/workouts/templates') {
+    return { type: 'array', items: schema({
+      code: { type: 'string', example: 'WALKING' },
+      name: { type: 'string', example: 'Đi bộ nhanh' },
+      activity_type: { type: 'string', example: 'WALKING' },
+      description: { type: 'string', nullable: true },
+      default_duration_minutes: { type: 'integer', nullable: true },
+      video_url: { type: 'string', nullable: true },
+    }) };
+  }
+  if (path === '/workouts/templates/{code}') {
+    return schema({
+      code: { type: 'string', example: 'WALKING' },
+      name: { type: 'string', example: 'Đi bộ nhanh' },
+      activity_type: { type: 'string', example: 'WALKING' },
+      description: { type: 'string', nullable: true },
+      video_url: { type: 'string', nullable: true },
+    });
+  }
   if (path === '/workouts') return { type: 'array', items: workoutData };
+  if (path === '/workouts/suggest') {
+    return { type: 'array', items: workoutData };
+  }
   if (path === '/workouts/streak') {
     return schema({
       current_days: { type: 'integer', example: 4 },
@@ -287,6 +352,51 @@ function routeDataSchema(path: string): RouteSchema | undefined {
   }
   if (path === '/notifications/unread-count') {
     return schema({ unread_count: { type: 'integer', example: 2 } });
+  }
+  if (path === '/reminders') {
+    return { type: 'array', items: schema({
+      id: { type: 'string', format: 'uuid' },
+      type: { type: 'string', example: 'MEAL' },
+      time: { type: 'string', example: '12:00' },
+      enabled: { type: 'boolean', example: true },
+    }) };
+  }
+  if (path === '/tracking') {
+    return schema({
+      id: { type: 'string', format: 'uuid' },
+      date: { type: 'string', format: 'date' },
+      notes: { type: 'string', nullable: true },
+      mood: { type: 'string', nullable: true },
+    });
+  }
+  if (path === '/reports/mine') {
+    return { type: 'array', items: schema({
+      id: { type: 'string', format: 'uuid' },
+      target_type: { type: 'string' },
+      status: { type: 'string' },
+      created_at: { type: 'string', format: 'date-time' },
+    }) };
+  }
+  if (path.startsWith('/community/posts')) {
+    return path.endsWith('/comments')
+      ? { type: 'array', items: schema({
+          id: { type: 'string', format: 'uuid' },
+          content: { type: 'string' },
+          created_at: { type: 'string', format: 'date-time' },
+        }) }
+      : schema({
+          id: { type: 'string', format: 'uuid' },
+          content: { type: 'string' },
+          author: { type: 'object', additionalProperties: true },
+          created_at: { type: 'string', format: 'date-time' },
+        });
+  }
+  if (path === '/wellness/menu-templates') {
+    return { type: 'array', items: schema({
+      id: { type: 'string', format: 'uuid' },
+      name: { type: 'string' },
+      description: { type: 'string', nullable: true },
+    }) };
   }
   if (path === '/ai/analyze-food') {
     return schema({
@@ -314,6 +424,23 @@ function routeDataSchema(path: string): RouteSchema | undefined {
       id: { type: 'string', format: 'uuid' },
       messages: { type: 'array', items: { type: 'object', additionalProperties: true } },
     });
+  }
+  if (path === '/nutrition/plans') {
+    return { type: 'array', items: schema({
+      id: { type: 'string', format: 'uuid' },
+      title: { type: 'string' },
+      status: { type: 'string', example: 'ACTIVE' },
+      date_from: { type: 'string', format: 'date' },
+      date_to: { type: 'string', format: 'date' },
+    }) };
+  }
+  if (path === '/nutrition/plans/templates') {
+    return { type: 'array', items: schema({
+      id: { type: 'string', format: 'uuid' },
+      title: { type: 'string' },
+      description: { type: 'string', nullable: true },
+      duration_days: { type: 'integer', nullable: true },
+    }) };
   }
   if (path.includes('/plans')) {
     return schema({
