@@ -44,6 +44,28 @@ import {
 import { UserProfile } from '../../users/entities/user-profile.entity';
 import { applyPlanSchedule } from '../utils/plan-schedule';
 
+function explicitFoodPreferenceContext(
+  preferences: Array<{ food_name_vi?: string | null; preference?: string }> = [],
+): string {
+  const liked = preferences
+    .filter((item) => item.preference === 'LIKE' && item.food_name_vi?.trim())
+    .map((item) => item.food_name_vi!.trim())
+    .slice(0, 20);
+  const disliked = preferences
+    .filter((item) => item.preference === 'DISLIKE' && item.food_name_vi?.trim())
+    .map((item) => item.food_name_vi!.trim())
+    .slice(0, 20);
+  const parts = [
+    liked.length ? `Explicitly liked foods: ${liked.join(', ')}.` : '',
+    disliked.length
+      ? `Explicitly disliked foods: ${disliked.join(', ')}.`
+      : '',
+  ].filter(Boolean);
+  return parts.length
+    ? `Explicit profile food preferences (soft preference; never override allergies): ${parts.join(' ')}`
+    : '';
+}
+
 @ApiTags('AI')
 @ApiBearerAuth()
 @Controller('ai')
@@ -189,7 +211,10 @@ export class AiController {
         macroCarbsG: macroCarbs,
         macroFatG: macroFat,
         note: dto.note,
-        tasteContext: await this.insights.tasteContextBlock(userId),
+        tasteContext: [
+          explicitFoodPreferenceContext(user.food_preferences),
+          await this.insights.tasteContextBlock(userId),
+        ].filter(Boolean).join('\n'),
       })
       .catch(() =>
         fallbackMenu({
@@ -274,7 +299,10 @@ export class AiController {
         startDate: calendar.start_date,
         mealTimes: user.setting?.meal_times ?? null,
         schedulePreferences: user.setting?.schedule_preferences ?? null,
-        tasteContext: await this.insights.tasteContextBlock(userId),
+        tasteContext: [
+          explicitFoodPreferenceContext(user.food_preferences),
+          await this.insights.tasteContextBlock(userId),
+        ].filter(Boolean).join('\n'),
       })
       .catch(() =>
         fallbackPlan({

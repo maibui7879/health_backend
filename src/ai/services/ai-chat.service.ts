@@ -384,7 +384,16 @@ export class AiChatService {
       const height = this.pv(profile, 'height_cm');
       const weight = this.pv(profile, 'current_weight_kg');
       const activity = this.pv(profile, 'activity_level');
+      const explicitPreferences = (user.food_preferences ?? [])
+        .map((item) => {
+          const name = item.food_name_vi?.trim();
+          if (!name) return '';
+          return item.preference === 'DISLIKE' ? `dislike ${name}` : `like ${name}`;
+        })
+        .filter(Boolean)
+        .join(', ');
       const profileLine = [
+        explicitPreferences ? `explicit food preferences: ${explicitPreferences}` : '',
         displayName,
         age ? (en ? `${age} years old` : `${age} tuổi`) : '',
         gender ? (en ? `gender ${gender}` : `giới tính ${gender}`) : '',
