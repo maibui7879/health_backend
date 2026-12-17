@@ -160,6 +160,15 @@ ALTER TABLE workouts ADD COLUMN IF NOT EXISTS media_url VARCHAR(500) NULL;
 ALTER TABLE workouts ADD COLUMN IF NOT EXISTS media_type VARCHAR(10) NULL;
 ALTER TABLE workouts ADD COLUMN IF NOT EXISTS media_viewed_at TIMESTAMPTZ NULL;
 
+-- Food scan portions: repair production databases even when migration 035
+-- was marked applied before all columns were created.
+ALTER TABLE meal_items ADD COLUMN IF NOT EXISTS amount_unit VARCHAR(16) NULL;
+ALTER TABLE meal_items ADD COLUMN IF NOT EXISTS serving_count DOUBLE PRECISION NULL;
+ALTER TABLE meal_items ADD COLUMN IF NOT EXISTS serving_size DOUBLE PRECISION NULL;
+ALTER TABLE meal_items ADD COLUMN IF NOT EXISTS package_size DOUBLE PRECISION NULL;
+ALTER TABLE meal_items ADD COLUMN IF NOT EXISTS package_unit VARCHAR(16) NULL;
+ALTER TABLE meal_items ADD COLUMN IF NOT EXISTS kcal_scope VARCHAR(20) NULL;
+
 -- Workout catalog mẫu (Phase 5B).
 CREATE TABLE IF NOT EXISTS exercise_templates (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
