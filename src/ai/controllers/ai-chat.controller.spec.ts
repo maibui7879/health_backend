@@ -58,7 +58,13 @@ describe('AiChatController stream plan preview', () => {
       end: jest.fn(),
     } as Response;
 
-    await controller.stream('user-1', { message: '/plan week' }, response);
+    await controller.stream(
+      'user-1',
+      {
+        message: '/plan tôi muốn tăng cơ, ăn chay bắt đầu từ 1/1/2027',
+      },
+      response,
+    );
 
     const events = chunks
       .filter((chunk) => chunk !== 'data: [DONE]\n\n')
@@ -69,9 +75,13 @@ describe('AiChatController stream plan preview', () => {
             unknown
           >,
       );
-    expect(suggest).toHaveBeenCalledWith('user-1', { period: 'WEEK' });
+    expect(suggest).toHaveBeenCalledWith(
+      'user-1',
+      { period: 'WEEK', start_date: '2027-01-01' },
+      'tôi muốn tăng cơ, ăn chay bắt đầu từ 1/1/2027',
+    );
     expect(recordPlanPreview).toHaveBeenCalledWith('user-1', {
-      message: '/plan week',
+      message: '/plan tôi muốn tăng cơ, ăn chay bắt đầu từ 1/1/2027',
     });
     expect(events).toContainEqual(
       expect.objectContaining({

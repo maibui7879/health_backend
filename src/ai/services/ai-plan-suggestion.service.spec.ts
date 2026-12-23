@@ -80,4 +80,16 @@ describe('AiPlanSuggestionService', () => {
       }),
     );
   });
+
+  it('passes the user request into plan-generation context', async () => {
+    await service.suggest(
+      'user-1',
+      { duration_days: 7 },
+      'Tôi muốn tăng cơ và ăn chay',
+    );
+
+    expect(JSON.stringify(suggestPlan.mock.calls)).toContain(
+      'Yêu cầu cụ thể của người dùng: \\"Tôi muốn tăng cơ và ăn chay\\"',
+    );
+  });
 });

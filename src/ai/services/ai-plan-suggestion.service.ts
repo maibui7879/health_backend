@@ -25,7 +25,11 @@ export class AiPlanSuggestionService {
     private readonly insights: InsightsService,
   ) {}
 
-  async suggest(userId: string, dto: SuggestPlanRequestDto) {
+  async suggest(
+    userId: string,
+    dto: SuggestPlanRequestDto,
+    userRequest?: string,
+  ) {
     const user = await this.usersService.getMe(userId);
     const profile = (user.profile ?? {}) as Partial<UserProfile>;
     const userAllergies =
@@ -77,6 +81,9 @@ export class AiPlanSuggestionService {
         tasteContext: [
           explicitFoodPreferenceContext(user.food_preferences),
           await this.insights.tasteContextBlock(userId),
+          userRequest?.trim()
+            ? `Yêu cầu cụ thể của người dùng: ${JSON.stringify(userRequest.trim())}`
+            : '',
         ]
           .filter(Boolean)
           .join('\n'),

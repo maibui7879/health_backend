@@ -100,8 +100,13 @@ export class AiChatController {
 
     try {
       const planRequest = parseChatPlanCommand(dto.message);
+      const planRequestText = dto.message.replace(/^\/plan\b/i, '').trim();
       const plan = planRequest
-        ? await this.planSuggestion.suggest(userId, planRequest)
+        ? await this.planSuggestion.suggest(
+            userId,
+            planRequest,
+            planRequestText,
+          )
         : null;
       const result = plan
         ? await this.chatService.recordPlanPreview(userId, dto)
