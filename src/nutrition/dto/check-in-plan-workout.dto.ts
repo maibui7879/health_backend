@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 import {
   IsDateString,
   IsInt,
@@ -15,19 +16,30 @@ export class CheckInPlanWorkoutDto {
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
   date!: string;
 
-  @ApiProperty({ example: 0, description: 'Zero-based workout index in the plan day.' })
+  @ApiProperty({
+    example: 0,
+    description: 'Zero-based workout index in the plan day.',
+  })
+  @Type(() => Number)
   @IsInt()
   @Min(0)
   workout_index!: number;
 
-  @ApiPropertyOptional({ example: 30, description: 'Actual duration. Defaults to the planned duration.' })
+  @ApiPropertyOptional({
+    example: 30,
+    description: 'Actual duration. Defaults to the planned duration.',
+  })
   @IsOptional()
   @IsNumber()
   @Min(1)
   @Max(1440)
   duration_minutes?: number;
 
-  @ApiPropertyOptional({ example: 250, description: 'Actual burned calories. Defaults to the planned/estimated value.' })
+  @ApiPropertyOptional({
+    example: 250,
+    description:
+      'Actual burned calories. Defaults to the planned/estimated value.',
+  })
   @IsOptional()
   @IsNumber()
   @Min(0)
