@@ -448,9 +448,12 @@ export class AiService {
     const totalDays = Math.min(Math.max(Math.round(durationDays) || 7, 1), 31);
     const CHUNK_DAYS = 2;
     const MAX_TOKENS_PER_CALL = 900;
+    // Ưu tiên model riêng cho plan. Nếu project chưa được cấp quyền model nhẹ,
+    // dùng GROQ_MODEL hiện tại để không làm endpoint production thất bại.
     const model =
       this.configService.get<string>('GROQ_PLAN_MODEL') ??
-      'llama-3.1-8b-instant';
+      this.configService.get<string>('GROQ_MODEL') ??
+      'qwen/qwen3.8-27b';
     const cacheKey = JSON.stringify({
       userAllergies,
       dietType,
