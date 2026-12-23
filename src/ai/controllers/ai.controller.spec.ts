@@ -6,6 +6,7 @@ import { UsersService } from '../../users/services/users.service';
 import { NutritionService } from '../../nutrition/services/nutrition.service';
 import { NutritionPlansService } from '../../nutrition/services/plans.service';
 import { localizationMockProvider } from '../../i18n/testing/localization.mock';
+import { AiPlanSuggestionService } from '../services/ai-plan-suggestion.service';
 
 describe('AiController', () => {
   let controller: AiController;
@@ -45,6 +46,10 @@ describe('AiController', () => {
         {
           provide: InsightsService,
           useValue: { tasteContextBlock: jest.fn(() => Promise.resolve('')) },
+        },
+        {
+          provide: AiPlanSuggestionService,
+          useValue: { suggest: jest.fn() },
         },
       ],
     }).compile();

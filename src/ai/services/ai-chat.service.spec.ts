@@ -142,6 +142,16 @@ describe('AiChatService', () => {
     expect(msgSave).toHaveBeenCalledTimes(2); // user + assistant
   });
 
+  it('stores a plan command and preview message without asking chat AI to generate prose', async () => {
+    const result = await service.recordPlanPreview('u1', { message: '/plan' });
+
+    expect(result.conversation_id).toBe('c1');
+    expect(result.reply).toContain('bản xem trước kế hoạch');
+    expect(result.suggested_questions).toEqual([]);
+    expect(groqCreate).not.toHaveBeenCalled();
+    expect(msgSave).toHaveBeenCalledTimes(2);
+  });
+
   it('tin user được khai thác taste ngầm (7E)', async () => {
     await service.chat('u1', { message: 'Tối nay ăn phở bò nhé' });
     expect(insightsMock.recordChatMention).toHaveBeenCalledWith(

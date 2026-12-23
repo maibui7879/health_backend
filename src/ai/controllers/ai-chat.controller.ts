@@ -27,6 +27,8 @@ import { AiChatService } from '../services/ai-chat.service';
 import { ChatRequestDto } from '../dto/chat-request.dto';
 import { ChatResponseDto } from '../dto/chat-response.dto';
 import { ChatRetryDto } from '../dto/chat-retry.dto';
+import { AiPlanSuggestionService } from '../services/ai-plan-suggestion.service';
+import { parseChatPlanCommand } from '../utils/chat-plan-command';
 
 @ApiTags('AI Chat')
 @ApiBearerAuth()
@@ -36,6 +38,7 @@ export class AiChatController {
   constructor(
     private readonly chatService: AiChatService,
     private readonly i18n: LocalizationService,
+    private readonly planSuggestion: AiPlanSuggestionService,
   ) {}
 
   @Post('chat')
@@ -57,14 +60,14 @@ export class AiChatController {
 
   // POST SSE (không dùng GET để tránh lộ message trên URL và lỗi encode
   // tiếng Việt/emoji). Mobile dùng react-native-sse hoặc fetch+ReadableStream.
-  // Event: meta {conversation_id, suggested_questions} -> {token} nhiều lần
-  // -> [DONE] | {error_429: true, conversation_id} | {error}
+  // Event: meta -> token chunks; /plan also sends its preview as a marked token.
+  // Final events are [DONE], {error_429, conversation_id}, or {error}.
   @Post('chat/stream')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Chat streaming qua SSE (POST)',
     description:
-      'Mỗi event gửi một JSON trong `data:`: metadata hội thoại, các chunk `token`, rồi `[DONE]`; lỗi được gửi bằng event chứa `error` hoặc `error_429`.',
+      'Mỗi event gửi một JSON trong `data:`: metadata hội thoại, các chunk `token`, rồi `[DONE]`. Lệnh /plan gửi preview JSON trong một token có marker `__BHP_PLAN_PREVIEW__`; lỗi được gửi bằng event chứa `error` hoặc `error_429`.',
   })
   @ApiBody({ type: ChatRequestDto })
   @ApiProduces('text/event-stream')
@@ -96,13 +99,26 @@ export class AiChatController {
     };
 
     try {
-      const result = await this.chatService.generateForStream(userId, dto);
+      const planRequest = parseChatPlanCommand(dto.message);
+      const plan = planRequest
+        ? await this.planSuggestion.suggest(userId, planRequest)
+        : null;
+      const result = plan
+        ? await this.chatService.recordPlanPreview(userId, dto)
+        : await this.chatService.generateForStream(userId, dto);
       send(
         JSON.stringify({
           conversation_id: result.conversation_id,
           suggested_questions: result.suggested_questions,
         }),
       );
+      if (plan) {
+        send(
+          JSON.stringify({
+            token: `__BHP_PLAN_PREVIEW__${JSON.stringify(plan.data)}`,
+          }),
+        );
+      }
       // Bắn reply theo chunk để tạo hiệu ứng gõ chữ, tiết kiệm OTPM
       // (chỉ 1 lần gọi Groq, không stream token-by-token từ Groq).
       const text = result.reply;

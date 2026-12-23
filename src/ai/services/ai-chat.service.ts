@@ -199,6 +199,36 @@ export class AiChatService {
     return this.chat(userId, dto);
   }
 
+  async recordPlanPreview(userId: string, dto: ChatRequestDto) {
+    const conv = await this.ensureConversation(userId, dto.conversation_id);
+    if (!dto.conversation_id) {
+      conv.title =
+        dto.message.trim().slice(0, 40) || this.i18n.t('ai.newConversation');
+      await this.convRepo.save(conv);
+    }
+
+    await this.saveMessage(
+      userId,
+      conv.id,
+      'user',
+      dto.message.trim(),
+      null,
+      null,
+    );
+    const reply =
+      this.i18n.lang() === 'en'
+        ? 'Here is your plan preview. It has not been saved; choose Save in the app if you want to keep it.'
+        : 'Đây là bản xem trước kế hoạch. Kế hoạch chưa được lưu; hãy chọn Lưu trong ứng dụng nếu bạn muốn sử dụng.';
+    await this.saveMessage(userId, conv.id, 'assistant', reply, null, null);
+    await this.touchConversation(conv.id);
+
+    return {
+      conversation_id: conv.id,
+      reply,
+      suggested_questions: [],
+    };
+  }
+
   async listConversations(userId: string, limit = 20, offset = 0) {
     const take = Math.min(Math.max(limit, 1), 50);
     const [items, total] = await this.convRepo.findAndCount({

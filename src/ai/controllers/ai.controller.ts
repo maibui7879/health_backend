@@ -1,5 +1,5 @@
-import { localDate, dateRange, shiftDate } from '../../common/utils/local-date';
-import { planCalendar, groupMenu } from '../utils/menu-calendar';
+import { localDate, dateRange } from '../../common/utils/local-date';
+import { groupMenu } from '../utils/menu-calendar';
 import {
   BadRequestException,
   Body,
@@ -37,34 +37,9 @@ import { SuggestPlanRequestDto } from '../dto/suggest-plan-request.dto';
 import { SuggestPlanResponseDto } from '../dto/suggest-plan-response.dto';
 import { ReviewDayDto } from '../dto/review-day.dto';
 import { AiService } from '../services/ai.service';
-import {
-  fallbackMenu,
-  fallbackPlan,
-} from '../../nutrition/utils/menu-fallback';
-import { UserProfile } from '../../users/entities/user-profile.entity';
-import { applyPlanSchedule } from '../utils/plan-schedule';
-
-function explicitFoodPreferenceContext(
-  preferences: Array<{ food_name_vi?: string | null; preference?: string }> = [],
-): string {
-  const liked = preferences
-    .filter((item) => item.preference === 'LIKE' && item.food_name_vi?.trim())
-    .map((item) => item.food_name_vi!.trim())
-    .slice(0, 20);
-  const disliked = preferences
-    .filter((item) => item.preference === 'DISLIKE' && item.food_name_vi?.trim())
-    .map((item) => item.food_name_vi!.trim())
-    .slice(0, 20);
-  const parts = [
-    liked.length ? `Explicitly liked foods: ${liked.join(', ')}.` : '',
-    disliked.length
-      ? `Explicitly disliked foods: ${disliked.join(', ')}.`
-      : '',
-  ].filter(Boolean);
-  return parts.length
-    ? `Explicit profile food preferences (soft signal only; never override allergies; use at most one liked-food reference per day and prioritize variety): ${parts.join(' ')}`
-    : '';
-}
+import { fallbackMenu } from '../../nutrition/utils/menu-fallback';
+import { explicitFoodPreferenceContext } from '../utils/food-preferences';
+import { AiPlanSuggestionService } from '../services/ai-plan-suggestion.service';
 
 @ApiTags('AI')
 @ApiBearerAuth()
@@ -77,6 +52,7 @@ export class AiController {
     private readonly plansService: NutritionPlansService,
     private readonly i18n: LocalizationService,
     private readonly insights: InsightsService,
+    private readonly planSuggestion: AiPlanSuggestionService,
   ) {}
 
   @Post('analyze-food')
@@ -253,91 +229,7 @@ export class AiController {
     @CurrentUser('sub') userId: string,
     @Body() dto: SuggestPlanRequestDto,
   ) {
-    const user = await this.usersService.getMe(userId);
-    const profile = (user.profile ?? {}) as Partial<UserProfile>;
-    const userAllergies =
-      user.allergies?.map((allergy) => allergy.allergen_name) ?? [];
-
-    let macroProtein: number | undefined;
-    let macroCarbs: number | undefined;
-    let macroFat: number | undefined;
-    try {
-      const targets = (await this.nutritionService.getMacroTargets(
-        userId,
-      )) as Record<string, any>;
-      macroProtein = Number(targets.target_protein_g) || undefined;
-      macroCarbs = Number(targets.target_carbs_g) || undefined;
-      macroFat = Number(targets.target_fat_g) || undefined;
-    } catch {
-      // hồ sơ chưa đủ để tính macro
-    }
-
-    let age: number | undefined;
-    if (profile.date_of_birth) {
-      const dob = new Date(profile.date_of_birth);
-      if (!Number.isNaN(dob.getTime())) {
-        age = new Date().getFullYear() - dob.getFullYear();
-      }
-    }
-
-    const calendar = planCalendar(dto);
-    const rawPlan = await this.aiService
-      .suggestPlan({
-        userAllergies,
-        dietType: profile.diet_type ?? 'STANDARD',
-        goalType: profile.goal_type ?? 'MAINTAIN',
-        age,
-        gender: profile.gender,
-        heightCm: Number(profile.height_cm) || undefined,
-        weightKg: Number(profile.current_weight_kg) || undefined,
-        activityLevel: profile.activity_level,
-        dailyKcalTarget: Number(profile.daily_kcal_target ?? 1800) || 1800,
-        macroProteinG: macroProtein,
-        macroCarbsG: macroCarbs,
-        macroFatG: macroFat,
-        durationDays: calendar.duration_days,
-        startDate: calendar.start_date,
-        mealTimes: user.setting?.meal_times ?? null,
-        schedulePreferences: user.setting?.schedule_preferences ?? null,
-        tasteContext: [
-          explicitFoodPreferenceContext(user.food_preferences),
-          await this.insights.tasteContextBlock(userId),
-        ].filter(Boolean).join('\n'),
-      })
-      .catch(() =>
-        fallbackPlan({
-          dailyKcalTarget: Number(profile.daily_kcal_target ?? 1800),
-          durationDays: calendar.duration_days,
-          dietType: profile.diet_type ?? 'STANDARD',
-          userAllergies,
-        }),
-      );
-    const plan = await this.aiService.attachWorkoutTemplates(
-      rawPlan,
-      profile.goal_type ?? 'MAINTAIN',
-    );
-    const scheduledPlan = {
-      ...plan,
-      days: applyPlanSchedule(plan.days as Record<string, any>[], {
-        startDate: calendar.start_date,
-        mealTimes: user.setting?.meal_times ?? null,
-        preferences: user.setting?.schedule_preferences ?? null,
-      }),
-    };
-
-    return {
-      success: true,
-      message: this.i18n.t('ai.planOk'),
-      data: {
-        ...scheduledPlan,
-        ...calendar,
-        days: (scheduledPlan.days as Record<string, unknown>[]).map((day, index) => ({
-          ...day,
-          day: index + 1,
-          date: shiftDate(calendar.start_date, index),
-        })),
-      },
-    };
+    return this.planSuggestion.suggest(userId, dto);
   }
 
   @Post('review-day')
