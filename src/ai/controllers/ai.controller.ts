@@ -62,7 +62,7 @@ function explicitFoodPreferenceContext(
       : '',
   ].filter(Boolean);
   return parts.length
-    ? `Explicit profile food preferences (soft preference; never override allergies): ${parts.join(' ')}`
+    ? `Explicit profile food preferences (soft signal only; never override allergies; use at most one liked-food reference per day and prioritize variety): ${parts.join(' ')}`
     : '';
 }
 
