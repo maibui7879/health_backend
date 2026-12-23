@@ -26,10 +26,15 @@ export class CreateWorkoutDto {
   @IsPositive()
   duration_minutes: number;
 
-  @ApiProperty({ example: 350, description: 'Số calo đã đốt cháy' })
+  @ApiPropertyOptional({
+    example: 350,
+    description:
+      'Số calo đã đốt cháy; có thể bỏ trống để backend tự ước tính theo loại hoạt động và thời lượng.',
+  })
+  @IsOptional()
   @IsNumber()
   @IsPositive()
-  burned_kcal: number;
+  burned_kcal?: number;
 
   @ApiProperty({ example: '2026-09-13', description: 'Ngày tập YYYY-MM-DD' })
   @IsDateString()

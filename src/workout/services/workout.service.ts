@@ -11,10 +11,31 @@ import { DailyNutrition } from '../../nutrition/entities/daily-nutrition.entity'
 import { LocalizationService } from '../../i18n/services/localization.service';
 import { InsightsService } from '../../insights/services/insights.service';
 import { CreateWorkoutDto } from '../dto/create-workout.dto';
-import { Workout } from '../entities/workout.entity';
+import { ActivityType, Workout } from '../entities/workout.entity';
 import { ExerciseTemplatesService } from './exercise-templates.service';
 
 const UPLOAD_PREFIX = '/uploads/workouts/';
+
+const ESTIMATED_KCAL_PER_MINUTE: Record<ActivityType, number> = {
+  [ActivityType.RUNNING]: 10,
+  [ActivityType.CYCLING]: 8,
+  [ActivityType.WEIGHT_LIFTING]: 6,
+  [ActivityType.YOGA]: 3,
+  [ActivityType.SWIMMING]: 8,
+  [ActivityType.CARDIO]: 8,
+};
+
+function estimateBurnedKcal(
+  activityType: ActivityType,
+  durationMinutes: number,
+): number {
+  return Math.max(
+    1,
+    Math.round(
+      durationMinutes * (ESTIMATED_KCAL_PER_MINUTE[activityType] ?? 5),
+    ),
+  );
+}
 
 @Injectable()
 export class WorkoutService {
@@ -29,6 +50,9 @@ export class WorkoutService {
   ) {}
 
   async createWorkout(userId: string, dto: CreateWorkoutDto) {
+    const burnedKcal =
+      dto.burned_kcal ??
+      estimateBurnedKcal(dto.activity_type, dto.duration_minutes);
     let daily = await this.dailyRepo.findOne({
       where: { user_id: userId, date: dto.date },
     });
@@ -47,7 +71,7 @@ export class WorkoutService {
       user_id: userId,
       activity_type: dto.activity_type,
       duration_minutes: dto.duration_minutes,
-      burned_kcal: dto.burned_kcal,
+      burned_kcal: burnedKcal,
       date: dto.date,
       media_url: dto.media_url ?? null,
       media_type: dto.media_type ?? null,
@@ -62,7 +86,7 @@ export class WorkoutService {
 
     await this.workoutRepo.save(workout);
 
-    daily.total_burned_kcal += dto.burned_kcal;
+    daily.total_burned_kcal += burnedKcal;
     await this.dailyRepo.save(daily);
 
     // Hook taste 7B (fire-and-forget).

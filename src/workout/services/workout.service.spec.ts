@@ -96,6 +96,34 @@ describe('WorkoutService', () => {
     expect(result).toEqual({ ...dto, user_id: 'user-1' });
   });
 
+  it('tự ước tính calo khi không truyền burned_kcal', async () => {
+    const dto = {
+      activity_type: ActivityType.WEIGHT_LIFTING,
+      duration_minutes: 50,
+      date: '2026-09-13',
+    };
+    const daily = {
+      id: 'daily-1',
+      user_id: 'user-1',
+      date: dto.date,
+      total_kcal: 0,
+      total_burned_kcal: 0,
+    };
+
+    mockDailyRepo.findOne.mockResolvedValue(daily);
+    mockWorkoutRepo.create.mockImplementation((value: unknown) => value);
+    mockWorkoutRepo.save.mockImplementation((value: unknown) =>
+      Promise.resolve(value),
+    );
+
+    await service.createWorkout('user-1', dto);
+
+    expect(mockWorkoutRepo.create).toHaveBeenCalledWith(
+      expect.objectContaining({ burned_kcal: 300 }),
+    );
+    expect(daily.total_burned_kcal).toBe(300);
+  });
+
   it('attachMedia gắn file, set kind, reset viewed', async () => {
     const workout = {
       id: 'w1',
