@@ -68,6 +68,15 @@ function ratioScore(planned: number, actual: number): number | null {
   return Math.min(100, Math.round((actual / planned) * 100));
 }
 
+function dateRangesOverlap(
+  firstFrom: string,
+  firstTo: string,
+  secondFrom: string,
+  secondTo: string,
+): boolean {
+  return firstFrom <= secondTo && secondFrom <= firstTo;
+}
+
 @Injectable()
 export class NutritionPlansService {
   constructor(
@@ -86,8 +95,8 @@ export class NutritionPlansService {
     private readonly insights: InsightsService,
   ) {}
 
-  // User bấm "Theo plan này" → plan mới ACTIVE, plan ACTIVE cũ ARCHIVE (ABANDONED).
-  // Template (is_template) không tính vào luật 1 ACTIVE.
+  // User có thể theo nhiều plan ACTIVE, miễn là các khoảng ngày không giao nhau.
+  // Template (is_template) không tính vào lịch theo của user.
   async create(userId: string, dto: CreatePlanDto) {
     const from = new Date(`${dto.date_from}T00:00:00Z`);
     const to = dto.date_to
@@ -100,9 +109,10 @@ export class NutritionPlansService {
       throw new BadRequestException(this.i18n.t('nutrition.planBadRange'));
     }
 
-    await this.planRepo.update(
-      { user_id: userId, status: PlanStatus.ACTIVE, is_template: false },
-      { status: PlanStatus.ABANDONED },
+    await this.ensureNoActiveDateOverlap(
+      userId,
+      toISODate(from),
+      toISODate(to),
     );
 
     const plan = this.planRepo.create({
@@ -137,15 +147,13 @@ export class NutritionPlansService {
 
   async update(userId: string, id: string, dto: UpdatePlanDto) {
     const plan = await this.getOwned(userId, id);
-    // Kích hoạt lại → các ACTIVE khác phải nhường (giữ 1 active/user).
+    // Kích hoạt lại chỉ bị chặn nếu ngày giao với một ACTIVE plan khác.
     if (dto.status === PlanStatus.ACTIVE && plan.status !== PlanStatus.ACTIVE) {
-      await this.planRepo.update(
-        {
-          user_id: userId,
-          status: PlanStatus.ACTIVE,
-          is_template: false,
-        },
-        { status: PlanStatus.ABANDONED },
+      await this.ensureNoActiveDateOverlap(
+        userId,
+        plan.date_from,
+        plan.date_to,
+        plan.id,
       );
     }
     if (dto.title !== undefined) plan.title = dto.title;
@@ -163,6 +171,29 @@ export class NutritionPlansService {
       throw new ForbiddenException(this.i18n.t('nutrition.planForbidden'));
     }
     return plan;
+  }
+
+  private async ensureNoActiveDateOverlap(
+    userId: string,
+    dateFrom: string,
+    dateTo: string,
+    excludePlanId?: string,
+  ) {
+    const activePlans = await this.planRepo.find({
+      where: {
+        user_id: userId,
+        status: PlanStatus.ACTIVE,
+        is_template: false,
+      },
+    });
+    const conflict = activePlans.find(
+      (active) =>
+        active.id !== excludePlanId &&
+        dateRangesOverlap(dateFrom, dateTo, active.date_from, active.date_to),
+    );
+    if (conflict) {
+      throw new BadRequestException(this.i18n.t('nutrition.planDateConflict'));
+    }
   }
 
   private async getTemplate(id: string) {
@@ -302,7 +333,7 @@ export class NutritionPlansService {
     return created;
   }
 
-  private async resolvePlan(userId: string, planId?: string) {
+  private async resolvePlan(userId: string, planId?: string, date?: string) {
     if (planId) {
       const plan = await this.planRepo.findOne({ where: { id: planId } });
       if (!plan) {
@@ -323,10 +354,16 @@ export class NutritionPlansService {
       order: { created_at: 'DESC' },
       take: 1,
     });
-    if (active.length === 0 || !active[0]) {
+    const selected = date
+      ? active.find(
+          (candidate) =>
+            candidate.date_from <= date && candidate.date_to >= date,
+        )
+      : active[0];
+    if (!selected) {
       throw new NotFoundException(this.i18n.t('nutrition.planNotFound'));
     }
-    return active[0];
+    return selected;
   }
 
   private findPlanDay(items: unknown, dayIndex: number): PlanDayEntry | null {
@@ -342,7 +379,7 @@ export class NutritionPlansService {
   // Trọng số kcal 60 / workout 25 / nước 15; phần nào không có dữ liệu
   // 2 phía thì loại và chia lại trọng số.
   async adherence(userId: string, date: string, planId?: string) {
-    const plan = await this.resolvePlan(userId, planId);
+    const plan = await this.resolvePlan(userId, planId, date);
     const from = new Date(`${plan.date_from}T00:00:00Z`);
     const target = new Date(`${date}T00:00:00Z`);
     if (Number.isNaN(target.getTime())) {

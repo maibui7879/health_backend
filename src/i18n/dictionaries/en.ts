@@ -57,6 +57,8 @@ export const en: Record<TranslationKey, string> = {
   'nutrition.planForbidden': 'You are not allowed to view this plan',
   'nutrition.planUpdated': 'Plan updated',
   'nutrition.planBadRange': 'End date must be on or after start date',
+  'nutrition.planDateConflict':
+    'The plan dates overlap with another active plan',
   'nutrition.noPlanCoverage': 'This date is not covered by the plan',
   'nutrition.planPublished': 'Template published',
   'nutrition.templateNotFound': 'Template not found',

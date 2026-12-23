@@ -57,6 +57,8 @@ export const vi = {
   'nutrition.planForbidden': 'Bạn không có quyền xem kế hoạch này',
   'nutrition.planUpdated': 'Đã cập nhật kế hoạch',
   'nutrition.planBadRange': 'Ngày kết thúc phải từ ngày bắt đầu trở đi',
+  'nutrition.planDateConflict':
+    'Khoảng ngày của kế hoạch bị trùng với kế hoạch đang theo',
   'nutrition.noPlanCoverage': 'Ngày này không nằm trong kế hoạch',
   'nutrition.planPublished': 'Đã đăng mẫu chia sẻ',
   'nutrition.templateNotFound': 'Không tìm thấy mẫu',

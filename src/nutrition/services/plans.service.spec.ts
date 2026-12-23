@@ -32,6 +32,7 @@ describe('NutritionPlansService', () => {
   const mockUsersService = { getMe: jest.fn() };
 
   beforeEach(async () => {
+    mockPlanRepo.find.mockResolvedValue([]);
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         NutritionPlansService,
@@ -61,8 +62,7 @@ describe('NutritionPlansService', () => {
   });
 
   describe('create', () => {
-    it('abandons old actives and derives date_to from plan days', async () => {
-      mockPlanRepo.update.mockResolvedValue({});
+    it('allows a non-overlapping active plan and derives date_to from plan days', async () => {
       mockPlanRepo.create.mockImplementation((v: Record<string, unknown>) => v);
       mockPlanRepo.save.mockImplementation((v: Record<string, unknown>) =>
         Promise.resolve({ id: 'p1', ...v }),
@@ -73,15 +73,34 @@ describe('NutritionPlansService', () => {
         items: Array.from({ length: 31 }, (_, i) => ({ day: i + 1 })),
       });
 
-      expect(mockPlanRepo.update).toHaveBeenCalledWith(
-        { user_id: 'u1', status: PlanStatus.ACTIVE, is_template: false },
-        { status: PlanStatus.ABANDONED },
-      );
+      expect(mockPlanRepo.find).toHaveBeenCalledWith({
+        where: { user_id: 'u1', status: PlanStatus.ACTIVE, is_template: false },
+      });
+      expect(mockPlanRepo.update).not.toHaveBeenCalled();
       expect(res.plan).toMatchObject({
         date_from: '2026-10-05',
         date_to: '2026-11-04',
         status: PlanStatus.ACTIVE,
       });
+    });
+
+    it('rejects an active plan whose dates overlap another active plan', async () => {
+      mockPlanRepo.find.mockResolvedValue([
+        {
+          id: 'existing',
+          date_from: '2026-10-10',
+          date_to: '2026-10-16',
+        },
+      ]);
+
+      await expect(
+        service.create('u1', {
+          date_from: '2026-10-16',
+          date_to: '2026-10-22',
+          items: [{ day: 1 }],
+        }),
+      ).rejects.toThrow('nutrition.planDateConflict');
+      expect(mockPlanRepo.save).not.toHaveBeenCalled();
     });
 
     it('rejects end date before start date', async () => {
@@ -113,13 +132,14 @@ describe('NutritionPlansService', () => {
   });
 
   describe('update', () => {
-    it('reactivating abandons other actives first', async () => {
+    it('reactivates a plan when its dates do not overlap another active plan', async () => {
       mockPlanRepo.findOne.mockResolvedValue({
         id: 'p1',
         user_id: 'u1',
         status: PlanStatus.ABANDONED,
+        date_from: '2026-10-20',
+        date_to: '2026-10-26',
       });
-      mockPlanRepo.update.mockResolvedValue({});
       mockPlanRepo.save.mockImplementation((v: Record<string, unknown>) =>
         Promise.resolve(v),
       );
@@ -128,11 +148,33 @@ describe('NutritionPlansService', () => {
         status: PlanStatus.ACTIVE,
       });
 
-      expect(mockPlanRepo.update).toHaveBeenCalledWith(
-        { user_id: 'u1', status: PlanStatus.ACTIVE, is_template: false },
-        { status: PlanStatus.ABANDONED },
-      );
+      expect(mockPlanRepo.find).toHaveBeenCalledWith({
+        where: { user_id: 'u1', status: PlanStatus.ACTIVE, is_template: false },
+      });
+      expect(mockPlanRepo.update).not.toHaveBeenCalled();
       expect(res.plan).toMatchObject({ status: PlanStatus.ACTIVE });
+    });
+
+    it('rejects reactivation when dates overlap another active plan', async () => {
+      mockPlanRepo.findOne.mockResolvedValue({
+        id: 'p1',
+        user_id: 'u1',
+        status: PlanStatus.ABANDONED,
+        date_from: '2026-10-10',
+        date_to: '2026-10-16',
+      });
+      mockPlanRepo.find.mockResolvedValue([
+        {
+          id: 'p2',
+          date_from: '2026-10-16',
+          date_to: '2026-10-20',
+        },
+      ]);
+
+      await expect(
+        service.update('u1', 'p1', { status: PlanStatus.ACTIVE }),
+      ).rejects.toThrow('nutrition.planDateConflict');
+      expect(mockPlanRepo.save).not.toHaveBeenCalled();
     });
 
     it('completing does not touch other actives', async () => {
@@ -258,6 +300,37 @@ describe('NutritionPlansService', () => {
 
       expect(res.plan_id).toBe('p1');
       expect(res.verdict).toBe('OFF_TRACK');
+    });
+
+    it('resolves the active plan that covers the requested date', async () => {
+      const earlierPlan = {
+        ...plan,
+        id: 'p-earlier',
+        date_from: '2026-10-01',
+        date_to: '2026-10-07',
+      };
+      const laterPlan = {
+        ...plan,
+        id: 'p-later',
+        date_from: '2026-10-08',
+        date_to: '2026-10-14',
+      };
+      mockPlanRepo.find.mockResolvedValue([laterPlan, earlierPlan]);
+      const qb = {
+        innerJoin: jest.fn().mockReturnThis(),
+        leftJoinAndSelect: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        getMany: jest.fn().mockResolvedValue([]),
+      };
+      mockMealRepo.createQueryBuilder.mockReturnValue(qb);
+      mockWorkoutRepo.find.mockResolvedValue([]);
+      mockLogRepo.findOne.mockResolvedValue(null);
+      mockUsersService.getMe.mockRejectedValue(new Error('no user'));
+
+      const res = await service.adherence('u1', '2026-10-01');
+
+      expect(res.plan_id).toBe('p-earlier');
     });
   });
 
