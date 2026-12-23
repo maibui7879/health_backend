@@ -8,7 +8,10 @@ import type { UserProfile } from '../../users/entities/user-profile.entity';
 import { UsersService } from '../../users/services/users.service';
 import { SuggestPlanRequestDto } from '../dto/suggest-plan-request.dto';
 import { AiService } from './ai.service';
-import { applyPlanSchedule } from '../utils/plan-schedule';
+import {
+  applyPlanSchedule,
+  type SchedulePreferences,
+} from '../utils/plan-schedule';
 import { planCalendar } from '../utils/menu-calendar';
 import { explicitFoodPreferenceContext } from '../utils/food-preferences';
 
@@ -27,6 +30,10 @@ export class AiPlanSuggestionService {
     const profile = (user.profile ?? {}) as Partial<UserProfile>;
     const userAllergies =
       user.allergies?.map((allergy) => allergy.allergen_name) ?? [];
+    const mealTimes = toMealTimes(user.setting?.meal_times);
+    const schedulePreferences = toSchedulePreferences(
+      user.setting?.schedule_preferences,
+    );
 
     let macroProtein: number | undefined;
     let macroCarbs: number | undefined;
@@ -65,8 +72,8 @@ export class AiPlanSuggestionService {
         macroFatG: macroFat,
         durationDays: calendar.duration_days,
         startDate: calendar.start_date,
-        mealTimes: user.setting?.meal_times ?? null,
-        schedulePreferences: user.setting?.schedule_preferences ?? null,
+        mealTimes,
+        schedulePreferences,
         tasteContext: [
           explicitFoodPreferenceContext(user.food_preferences),
           await this.insights.tasteContextBlock(userId),
@@ -74,37 +81,39 @@ export class AiPlanSuggestionService {
           .filter(Boolean)
           .join('\n'),
       })
-      .catch((): Record<string, unknown> =>
-        fallbackPlan({
-          dailyKcalTarget: Number(profile.daily_kcal_target ?? 1800),
-          durationDays: calendar.duration_days,
-          dietType: profile.diet_type ?? 'STANDARD',
-          userAllergies,
-        }),
+      .catch(
+        () =>
+          fallbackPlan({
+            dailyKcalTarget: Number(profile.daily_kcal_target ?? 1800),
+            durationDays: calendar.duration_days,
+            dietType: profile.diet_type ?? 'STANDARD',
+            userAllergies,
+          }) as Record<string, unknown>,
       );
     const plan = await this.aiService.attachWorkoutTemplates(
       rawPlan,
       profile.goal_type ?? 'MAINTAIN',
     );
-    const planDays = plan.days;
-    if (!Array.isArray(planDays) || !planDays.every(isRecord)) {
+    const planDays = toRecordArray(plan.days);
+    if (!planDays) {
       throw new Error('AI plan response has invalid days.');
     }
-    const scheduledDays = applyPlanSchedule(planDays, {
-      startDate: calendar.start_date,
-      mealTimes: user.setting?.meal_times ?? null,
-      preferences: user.setting?.schedule_preferences ?? null,
-    }) as Record<string, unknown>[];
-    const scheduledPlan = {
-      ...plan,
-      days: scheduledDays,
-    };
+    const scheduledDays = toRecordArray(
+      applyPlanSchedule(planDays, {
+        startDate: calendar.start_date,
+        mealTimes,
+        preferences: schedulePreferences,
+      }),
+    );
+    if (!scheduledDays) {
+      throw new Error('AI plan schedule has invalid days.');
+    }
 
     return {
       success: true,
       message: this.i18n.t('ai.planOk'),
       data: {
-        ...scheduledPlan,
+        ...plan,
         ...calendar,
         days: scheduledDays.map((day, index) => ({
           ...day,
@@ -118,4 +127,59 @@ export class AiPlanSuggestionService {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
+}
+
+function toRecordArray(value: unknown): Record<string, unknown>[] | null {
+  if (!Array.isArray(value)) return null;
+  const records: Record<string, unknown>[] = [];
+  for (const item of value) {
+    if (!isRecord(item)) return null;
+    records.push(item);
+  }
+  return records;
+}
+
+function toMealTimes(value: unknown): Record<string, string> | null {
+  if (!isRecord(value)) return null;
+  const mealTimes: Record<string, string> = {};
+  for (const [meal, time] of Object.entries(value)) {
+    if (typeof time === 'string') mealTimes[meal] = time;
+  }
+  return mealTimes;
+}
+
+function toSchedulePreferences(value: unknown): SchedulePreferences | null {
+  if (!isRecord(value)) return null;
+  const preferences: SchedulePreferences = {};
+  for (const key of ['wake_time', 'sleep_time'] as const) {
+    if (typeof value[key] === 'string') preferences[key] = value[key];
+  }
+  for (const key of ['work_start_time', 'work_end_time'] as const) {
+    if (typeof value[key] === 'string' || value[key] === null) {
+      preferences[key] = value[key];
+    }
+  }
+  if (Array.isArray(value.work_days)) {
+    const workDays: number[] = [];
+    let validWorkDays = true;
+    for (const day of value.work_days) {
+      if (typeof day !== 'number') {
+        validWorkDays = false;
+        break;
+      }
+      workDays.push(day);
+    }
+    if (validWorkDays) preferences.work_days = workDays;
+  }
+  const workoutPreference = value.workout_preference;
+  if (
+    workoutPreference === 'AUTO' ||
+    workoutPreference === 'BEFORE_WORK' ||
+    workoutPreference === 'LUNCH' ||
+    workoutPreference === 'AFTER_WORK' ||
+    workoutPreference === 'EVENING'
+  ) {
+    preferences.workout_preference = workoutPreference;
+  }
+  return preferences;
 }

@@ -352,7 +352,6 @@ export class NutritionPlansService {
         is_template: false,
       },
       order: { created_at: 'DESC' },
-      take: 1,
     });
     const selected = date
       ? active.find(

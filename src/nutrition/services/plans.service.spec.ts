@@ -315,7 +315,12 @@ describe('NutritionPlansService', () => {
         date_from: '2026-10-08',
         date_to: '2026-10-14',
       };
-      mockPlanRepo.find.mockResolvedValue([laterPlan, earlierPlan]);
+      mockPlanRepo.find.mockImplementation((options: { take?: number }) => {
+        const activePlans = [laterPlan, earlierPlan];
+        return Promise.resolve(
+          options.take ? activePlans.slice(0, options.take) : activePlans,
+        );
+      });
       const qb = {
         innerJoin: jest.fn().mockReturnThis(),
         leftJoinAndSelect: jest.fn().mockReturnThis(),
@@ -331,6 +336,14 @@ describe('NutritionPlansService', () => {
       const res = await service.adherence('u1', '2026-10-01');
 
       expect(res.plan_id).toBe('p-earlier');
+      expect(mockPlanRepo.find).toHaveBeenCalledWith({
+        where: {
+          user_id: 'u1',
+          status: PlanStatus.ACTIVE,
+          is_template: false,
+        },
+        order: { created_at: 'DESC' },
+      });
     });
   });
 
