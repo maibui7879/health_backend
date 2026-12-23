@@ -30,7 +30,7 @@ export class SuggestPlanRequestDto {
 
   @ApiPropertyOptional({
     example: 1,
-    description: 'Số ngày của kế hoạch (1–31). Mặc định 1 ngày.',
+    description: 'Số ngày của kế hoạch (1–31). Mặc định 7 ngày.',
   })
   @IsOptional()
   @IsInt()

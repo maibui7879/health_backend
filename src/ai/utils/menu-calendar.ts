@@ -23,7 +23,7 @@ export function planCalendar(args: {
       ? Math.round((Date.parse(next) - Date.parse(start)) / 86400000)
       : args.period === 'WEEK'
         ? 7
-        : 1);
+        : 7);
   return {
     start_date: start,
     end_date: shiftDate(start, count - 1),

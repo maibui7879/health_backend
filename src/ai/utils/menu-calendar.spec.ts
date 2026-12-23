@@ -26,6 +26,14 @@ describe('menu calendar', () => {
     expect(() => planCalendar({ start_date: '2026-02-30' })).toThrow();
   });
 
+  it('defaults to a 7-day plan', () => {
+    expect(planCalendar({ start_date: '2026-12-03' })).toEqual({
+      start_date: '2026-12-03',
+      end_date: '2026-12-09',
+      duration_days: 7,
+    });
+  });
+
   it('groups and totals meals without guessing missing meal types', () => {
     const items = ['DINNER', 'BREAKFAST', 'LUNCH'].map((meal_type) => ({
       meal_type,

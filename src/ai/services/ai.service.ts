@@ -21,6 +21,11 @@ import { applyPlanSchedule, SchedulePreferences } from '../utils/plan-schedule';
 export class AiService {
   private readonly logger = new Logger(AiService.name);
   private groq: Groq;
+  private readonly planCache = new Map<
+    string,
+    { expiresAt: number; value: Record<string, unknown> }
+  >();
+  private readonly planCacheTtlMs = 10 * 60 * 1000;
 
   constructor(
     private configService: ConfigService,
@@ -47,12 +52,14 @@ export class AiService {
     dayIndex: number,
   ) {
     if (!templates.length) return null;
-    const requestedCode = String(
-      workout?.template_code ?? workout?.code ?? '',
-    ).trim().toLowerCase();
+    const requestedCode = String(workout?.template_code ?? workout?.code ?? '')
+      .trim()
+      .toLowerCase();
     const requestedActivity = String(
       workout?.activity_type ?? workout?.activity ?? '',
-    ).trim().toUpperCase();
+    )
+      .trim()
+      .toUpperCase();
     const byCode = templates.find(
       (template) => template.code.toLowerCase() === requestedCode,
     );
@@ -70,7 +77,9 @@ export class AiService {
     const byGoal = templates.filter(
       (template) => template.activity_type === preferred,
     );
-    return (byGoal.length ? byGoal : templates)[dayIndex % (byGoal.length || templates.length)];
+    return (byGoal.length ? byGoal : templates)[
+      dayIndex % (byGoal.length || templates.length)
+    ];
   }
 
   private normalizePlanWorkout(
@@ -89,7 +98,7 @@ export class AiService {
       duration_minutes:
         Number.isFinite(duration) && duration > 0
           ? Math.round(duration)
-          : template.default_duration_minutes ?? 30,
+          : (template.default_duration_minutes ?? 30),
       demo_video_url: template.demo_video_url,
       cover_emoji: template.cover_emoji,
       muscle_groups: template.muscle_groups,
@@ -213,20 +222,26 @@ export class AiService {
 
       const parsed = JSON.parse(responseContent) as Record<string, unknown>;
       const rawItems = Array.isArray(parsed.items)
-        ? parsed.items.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+        ? parsed.items.filter((item): item is Record<string, unknown> =>
+            Boolean(item && typeof item === 'object'),
+          )
         : [parsed];
       const items = rawItems.map((item) => ({
         ...item,
         ...normalizeMacros(item),
         estimated_weight_g: item.estimated_weight_g ?? item.weight_g ?? null,
         kcal_scope: item.kcal_scope ?? 'PORTION',
-        confidence: typeof item.confidence === 'number' ? item.confidence : null,
+        confidence:
+          typeof item.confidence === 'number' ? item.confidence : null,
         warnings: Array.isArray(item.warnings) ? item.warnings : [],
         ingredients: Array.isArray(item.ingredients) ? item.ingredients : [],
         is_safe_for_user: item.is_safe_for_user !== false,
       })) as Record<string, unknown>[];
       const first = items[0] ?? {};
-      const totalKcal = items.reduce((sum, item) => sum + Number(item.estimated_kcal ?? 0), 0);
+      const totalKcal = items.reduce(
+        (sum, item) => sum + Number(item.estimated_kcal ?? 0),
+        0,
+      );
       return {
         ...parsed,
         ...first,
@@ -234,7 +249,9 @@ export class AiService {
         items,
         total_kcal: totalKcal,
         warnings: Array.from(new Set(items.flatMap((item) => item.warnings))),
-        is_safe_for_user: items.every((item) => item.is_safe_for_user !== false),
+        is_safe_for_user: items.every(
+          (item) => item.is_safe_for_user !== false,
+        ),
         ingredients: items.flatMap((item) => item.ingredients),
       };
     } catch (error) {
@@ -419,7 +436,7 @@ export class AiService {
       macroProteinG,
       macroCarbsG,
       macroFatG,
-      durationDays = 1,
+      durationDays = 7,
       tasteContext = '',
       startDate,
       mealTimes,
@@ -432,7 +449,34 @@ export class AiService {
     const CHUNK_DAYS = 2;
     const MAX_TOKENS_PER_CALL = 900;
     const model =
-      this.configService.get<string>('GROQ_MODEL') ?? 'qwen/qwen3.8-27b';
+      this.configService.get<string>('GROQ_PLAN_MODEL') ??
+      'llama-3.1-8b-instant';
+    const cacheKey = JSON.stringify({
+      userAllergies,
+      dietType,
+      goalType,
+      age,
+      gender,
+      heightCm,
+      weightKg,
+      activityLevel,
+      dailyKcalTarget,
+      macroProteinG,
+      macroCarbsG,
+      macroFatG,
+      durationDays: totalDays,
+      tasteContext: tasteContext.trim(),
+      startDate,
+      mealTimes,
+      schedulePreferences,
+      language: this.i18n.lang(),
+      model,
+    });
+    const cached = this.planCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return this.clonePlan(cached.value);
+    }
+    if (cached) this.planCache.delete(cacheKey);
     try {
       const exerciseTemplates = await this.activeExerciseTemplates();
       const workoutCatalog = exerciseTemplates
@@ -466,131 +510,175 @@ export class AiService {
           : '';
       const scheduleLine = `Khung giờ sinh hoạt: thức ${schedulePreferences?.wake_time ?? '06:30'}, ngủ ${schedulePreferences?.sleep_time ?? '23:00'}, làm việc ${schedulePreferences?.work_start_time && schedulePreferences?.work_end_time ? `${schedulePreferences.work_start_time}-${schedulePreferences.work_end_time}` : 'không cố định'}, ngày làm ${schedulePreferences?.work_days?.join(',') ?? '1,2,3,4,5'}, ưu tiên tập ${schedulePreferences?.workout_preference ?? 'AUTO'}.`;
 
-      const allDays: unknown[] = [];
-      let goalSummary = '';
-      let estimatedWeeks = 0;
+      const chunks = Array.from(
+        { length: Math.ceil(totalDays / CHUNK_DAYS) },
+        (_, index) => {
+          const offset = index * CHUNK_DAYS;
+          return {
+            index,
+            chunkSize: Math.min(CHUNK_DAYS, totalDays - offset),
+            startDay: offset + 1,
+          };
+        },
+      );
+      const chunkResults: Array<{
+        index: number;
+        days: Record<string, unknown>[];
+        goalSummary?: string;
+        estimatedWeeks?: number;
+      }> = [];
+      let nextChunk = 0;
 
-      for (let offset = 0; offset < totalDays; offset += CHUNK_DAYS) {
-        const chunkSize = Math.min(CHUNK_DAYS, totalDays - offset);
-        const startDay = offset + 1;
-        const prompt = `
+      const generateChunk = async () => {
+        while (true) {
+          const chunk = chunks[nextChunk++];
+          if (!chunk) return;
+          const { index, chunkSize, startDay } = chunk;
+          const prompt = `
 Bạn là HLV dinh dưỡng. Người dùng: ${who}.
 ${allergyContext} Chế độ: ${dietType}. Kcal: ${dailyKcalTarget}/ngày. ${macroLine}
 ${scheduleLine}
 ${tasteContext.trim()}
-MANDATORY VARIETY RULES: food preferences and taste context are soft signals, not a meal template. Do not let one liked food or one food category dominate the plan. The three meals in each day must be clearly different; avoid repeating the same dish, main ingredient, or category (for example, do not return three different kinds of bánh). Use at least three different protein/food-source groups across breakfast, lunch, and dinner when possible. Keep favorites to at most one meal per day and fill the other meals with suitable alternatives.
+VARIETY: preferences are soft signals. Make the 3 meals clearly different; do not repeat the same dish, main ingredient, or category. Use at least 3 protein/food-source groups when possible. A favorite may appear at most once/day.
 Lập kế hoạch cho ngày ${startDay}–${startDay + chunkSize - 1} (tổng ${chunkSize} ngày). Mỗi ngày chỉ 3 bữa (sáng/trưa/tối); workout chỉ 3–4 buổi/tuần, các ngày còn lại trả workout null và xem là ngày hồi phục. Xếp giờ meal/workout thực tế theo khung giờ trên; tuyệt đối không xếp workout vào giờ làm, không xếp ngoài giờ thức/ngủ. Trả scheduled_time cho meal và scheduled_time/start_time/end_time cho workout (HH:mm). CỰC NGẮN GỌN, tên món Việt ≤6 từ, tip ≤10 từ.
 ${workoutCatalog ? `Chỉ được chọn bài tập từ catalog sau (code|activity_type|name|default_minutes): ${workoutCatalog}. Trả thêm template_code đúng y nguyên code đã chọn; không tự bịa bài tập hoặc video.` : 'Không có catalog bài tập, chỉ trả workout activity dạng mô tả và không khẳng định đây là bài đã được xác minh.'}
 Mỗi bữa phải có weight_g là số gram khẩu phần gốc ước tính lớn hơn 0. Mỗi bữa trả protein_g, carbs_g, fat_g (gram) theo khẩu phần đề xuất, cùng khẩu phần với kcal; số không âm hoặc null nếu không xác định.
-BẮT BUỘC chỉ trả JSON, không văn bản khác:
+Chỉ trả JSON, không văn bản khác:
 {"goal_summary":"1 câu","estimated_weeks":0,"days":[{"day":${startDay},"meals":[{"meal_type":"BREAKFAST","suggestion":"Tên món","scheduled_time":"07:30","weight_g":0,"kcal":0,"protein_g":0,"carbs_g":0,"fat_g":0}],"workout":{"template_code":"CATALOG_CODE","activity":"Tên bài","duration_minutes":0,"scheduled_time":"18:00","start_time":"18:00","end_time":"18:30","note":"≤8 từ"},"tip":"≤10 từ"}]}
 ${langLine}
 			`;
 
-        const completion = await this.groq.chat.completions.create({
-          messages: [{ role: 'user', content: prompt }],
-          model,
-          temperature: 0.3,
-          max_tokens: MAX_TOKENS_PER_CALL,
-          response_format: { type: 'json_object' },
-        });
-
-        const responseContent = completion.choices[0]?.message?.content;
-        if (!responseContent) throw new Error('Kết quả trả về rỗng');
-
-        const parsed = JSON.parse(responseContent) as Record<string, unknown>;
-        if (!goalSummary && typeof parsed.goal_summary === 'string') {
-          goalSummary = parsed.goal_summary;
-        }
-        if (!estimatedWeeks && typeof parsed.estimated_weeks === 'number') {
-          estimatedWeeks = parsed.estimated_weeks;
-        }
-        if (!Array.isArray(parsed.days) || parsed.days.length !== chunkSize)
-          throw new Error('Incomplete plan days');
-        if (Array.isArray(parsed.days)) {
-          allDays.push(
-            ...parsed.days.map(
-              (day: Record<string, unknown>, index: number) => {
-                if (!Array.isArray(day.meals))
-                  throw new Error('Invalid plan meals');
-                const meals = day.meals.map(
-                  (meal: Record<string, unknown>) => ({
-                    ...meal,
-                    meal_type: meal.meal_type,
-                    kcal: meal.kcal,
-                    weight_g:
-                      typeof meal.weight_g === 'number' &&
-                      Number.isFinite(meal.weight_g) &&
-                      meal.weight_g > 0
-                        ? meal.weight_g
-                        : null,
-                    ...normalizeMacros(meal),
-                  }),
-                );
-                const types = meals.map((meal) => meal.meal_type);
-                if (
-                  types.length !== 3 ||
-                  !['BREAKFAST', 'LUNCH', 'DINNER'].every((type) =>
-                    types.includes(type),
-                  )
-                )
-                  throw new Error('Incomplete or duplicate plan meals');
-                if (
-                  meals.some(
-                    (meal) =>
-                      typeof meal.kcal !== 'number' ||
-                      !Number.isFinite(meal.kcal) ||
-                      meal.kcal < 0,
-                  )
-                )
-                  throw new Error('Invalid plan kcal');
-                meals.sort(
-                  (a, b) =>
-                    ['BREAKFAST', 'LUNCH', 'DINNER'].indexOf(
-                      String(a.meal_type),
-                    ) -
-                    ['BREAKFAST', 'LUNCH', 'DINNER'].indexOf(
-                      String(b.meal_type),
-                    ),
-                );
-                const rawWorkout =
-                  day.workout && typeof day.workout === 'object'
-                    ? (day.workout as Record<string, unknown>)
-                    : undefined;
-                const template = this.pickExerciseTemplate(
-                  rawWorkout,
-                  exerciseTemplates,
-                  goalType,
-                  startDay + index - 1,
-                );
-                return {
-                  ...day,
-                  day: startDay + index,
-                  meals,
-                  workout: this.normalizePlanWorkout(rawWorkout, template),
-                  total_kcal: meals.reduce(
-                    (sum, meal) => sum + Number(meal.kcal),
-                    0,
-                  ),
-                  ...sumMacros(meals),
-                };
-              },
-            ),
+          const completion = await this.groqWithRetry(
+            () =>
+              this.groq.chat.completions.create({
+                messages: [{ role: 'user', content: prompt }],
+                model,
+                temperature: 0.3,
+                max_tokens: MAX_TOKENS_PER_CALL,
+                response_format: { type: 'json_object' },
+              }),
+            `suggestPlan chunk ${startDay}`,
           );
-        }
-      }
 
-      const scheduledDays = applyPlanSchedule(allDays as Record<string, any>[], {
-        startDate,
-        mealTimes,
-        preferences: schedulePreferences,
-      });
-      return {
+          const responseContent = completion.choices[0]?.message?.content;
+          if (!responseContent) throw new Error('Kết quả trả về rỗng');
+
+          const parsed = JSON.parse(responseContent) as Record<string, unknown>;
+          if (!Array.isArray(parsed.days) || parsed.days.length !== chunkSize)
+            throw new Error('Incomplete plan days');
+          const days = parsed.days.map(
+            (day: Record<string, unknown>, index: number) => {
+              if (!Array.isArray(day.meals))
+                throw new Error('Invalid plan meals');
+              const meals = day.meals.map((meal: Record<string, unknown>) => ({
+                ...meal,
+                meal_type: meal.meal_type,
+                kcal: meal.kcal,
+                weight_g:
+                  typeof meal.weight_g === 'number' &&
+                  Number.isFinite(meal.weight_g) &&
+                  meal.weight_g > 0
+                    ? meal.weight_g
+                    : null,
+                ...normalizeMacros(meal),
+              }));
+              const types = meals.map((meal) => meal.meal_type);
+              if (
+                types.length !== 3 ||
+                !['BREAKFAST', 'LUNCH', 'DINNER'].every((type) =>
+                  types.includes(type),
+                )
+              )
+                throw new Error('Incomplete or duplicate plan meals');
+              if (
+                meals.some(
+                  (meal) =>
+                    typeof meal.kcal !== 'number' ||
+                    !Number.isFinite(meal.kcal) ||
+                    meal.kcal < 0,
+                )
+              )
+                throw new Error('Invalid plan kcal');
+              meals.sort(
+                (a, b) =>
+                  ['BREAKFAST', 'LUNCH', 'DINNER'].indexOf(
+                    String(a.meal_type),
+                  ) -
+                  ['BREAKFAST', 'LUNCH', 'DINNER'].indexOf(String(b.meal_type)),
+              );
+              const rawWorkout =
+                day.workout && typeof day.workout === 'object'
+                  ? (day.workout as Record<string, unknown>)
+                  : undefined;
+              const template = this.pickExerciseTemplate(
+                rawWorkout,
+                exerciseTemplates,
+                goalType,
+                startDay + index - 1,
+              );
+              return {
+                ...day,
+                day: startDay + index,
+                meals,
+                workout: this.normalizePlanWorkout(rawWorkout, template),
+                total_kcal: meals.reduce(
+                  (sum, meal) => sum + Number(meal.kcal),
+                  0,
+                ),
+                ...sumMacros(meals),
+              };
+            },
+          );
+          chunkResults[index] = {
+            index,
+            days,
+            goalSummary:
+              typeof parsed.goal_summary === 'string'
+                ? parsed.goal_summary
+                : undefined,
+            estimatedWeeks:
+              typeof parsed.estimated_weeks === 'number'
+                ? parsed.estimated_weeks
+                : undefined,
+          };
+        }
+      };
+
+      await Promise.all(
+        Array.from({ length: Math.min(2, chunks.length) }, () =>
+          generateChunk(),
+        ),
+      );
+
+      const allDays = chunkResults
+        .sort((a, b) => a.index - b.index)
+        .flatMap((result) => result.days);
+      const goalSummary = chunkResults.find(
+        (result) => result.goalSummary,
+      )?.goalSummary;
+      const estimatedWeeks = chunkResults.find(
+        (result) => typeof result.estimatedWeeks === 'number',
+      )?.estimatedWeeks;
+
+      const scheduledDays = applyPlanSchedule(
+        allDays as Record<string, any>[],
+        {
+          startDate,
+          mealTimes,
+          preferences: schedulePreferences,
+        },
+      );
+      const result = {
         duration_days: totalDays,
         goal_summary: goalSummary || 'Kế hoạch ăn uống + luyện tập.',
         estimated_weeks: estimatedWeeks || 0,
         days: scheduledDays.slice(0, totalDays),
       };
+      this.planCache.set(cacheKey, {
+        expiresAt: Date.now() + this.planCacheTtlMs,
+        value: this.clonePlan(result),
+      });
+      return result;
     } catch (error) {
       this.logger.error('Lỗi khi gợi ý kế hoạch:', error);
       const status =
@@ -607,6 +695,10 @@ ${langLine}
       }
       throw new InternalServerErrorException(this.i18n.t('ai.planFailed'));
     }
+  }
+
+  private clonePlan(value: Record<string, unknown>): Record<string, unknown> {
+    return JSON.parse(JSON.stringify(value)) as Record<string, unknown>;
   }
 
   private isRateLimit(error: unknown): boolean {
