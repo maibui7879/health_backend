@@ -25,7 +25,10 @@ describe('AiService', () => {
         },
         { provide: NutritionPlansService, useValue: {} },
         { provide: UsersService, useValue: {} },
-        { provide: getRepositoryToken(ExerciseTemplate), useValue: { find: jest.fn().mockResolvedValue([]) } },
+        {
+          provide: getRepositoryToken(ExerciseTemplate),
+          useValue: { find: jest.fn().mockResolvedValue([]) },
+        },
       ],
     }).compile();
 
@@ -287,5 +290,32 @@ describe('AiService', () => {
       [{ messages: { content: string }[] }] | undefined;
     const prompt = call?.[0]?.messages[0]?.content ?? '';
     expect(prompt).toContain('Hay tập: RUNNING.');
+  });
+
+  it('requires a complete lunch and dinner composition in suggestion', async () => {
+    groqCreate.mockResolvedValue({
+      choices: [
+        {
+          message: {
+            content: JSON.stringify({
+              days: [
+                {
+                  meals: ['BREAKFAST', 'LUNCH', 'DINNER'].map((meal_type) => ({
+                    meal_type,
+                    kcal: 300,
+                  })),
+                },
+              ],
+            }),
+          },
+        },
+      ],
+    });
+    await service.suggestPlan({ durationDays: 1 });
+    const call = groqCreate.mock.calls[0] as
+      [{ messages: { content: string }[] }] | undefined;
+    const prompt = call?.[0]?.messages[0]?.content ?? '';
+    expect(prompt).toContain('staple/carbohydrate (lương thực)');
+    expect(prompt).toContain('vegetable dish + main protein dish');
   });
 });
