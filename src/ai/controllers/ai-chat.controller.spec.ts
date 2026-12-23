@@ -9,6 +9,7 @@ describe('AiChatController stream plan preview', () => {
   let controller: AiChatController;
   const recordPlanPreview = jest.fn();
   const suggest = jest.fn();
+  const getHistory = jest.fn();
 
   beforeEach(async () => {
     jest.clearAllMocks();
@@ -18,7 +19,7 @@ describe('AiChatController stream plan preview', () => {
         localizationMockProvider,
         {
           provide: AiChatService,
-          useValue: { recordPlanPreview },
+          useValue: { recordPlanPreview, getHistory },
         },
         {
           provide: AiPlanSuggestionService,
@@ -42,6 +43,7 @@ describe('AiChatController stream plan preview', () => {
       reply: 'This is a plan preview.',
       suggested_questions: [],
     });
+    getHistory.mockResolvedValue([]);
   });
 
   it('streams the structured preview without persisting it as a plan', async () => {
@@ -95,5 +97,36 @@ describe('AiChatController stream plan preview', () => {
       }),
     );
     expect(chunks[chunks.length - 1]).toBe('data: [DONE]\n\n');
+  });
+
+  it('regenerates a previous plan when the user says làm lại', async () => {
+    getHistory.mockResolvedValue([
+      { role: 'user', content: '/plan tăng cơ bắt đầu từ 2027-01-02' },
+    ]);
+    const response = {
+      writableEnded: false,
+      destroyed: false,
+      setHeader: jest.fn(),
+      flushHeaders: jest.fn(),
+      write: jest.fn(() => true),
+      end: jest.fn(),
+    } as unknown as Response;
+
+    await controller.stream(
+      'user-1',
+      { message: 'làm lại', conversation_id: 'conversation-1' },
+      response,
+    );
+
+    expect(getHistory).toHaveBeenCalledWith('user-1', 'conversation-1', 100);
+    expect(suggest).toHaveBeenCalledWith(
+      'user-1',
+      { period: 'WEEK', start_date: '2027-01-02' },
+      expect.stringContaining('Tạo một phương án khác'),
+    );
+    expect(recordPlanPreview).toHaveBeenCalledWith('user-1', {
+      message: 'làm lại',
+      conversation_id: 'conversation-1',
+    });
   });
 });

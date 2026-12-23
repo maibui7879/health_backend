@@ -99,8 +99,14 @@ export class AiChatController {
     };
 
     try {
-      const planRequest = parseChatPlanCommand(dto.message);
-      const planRequestText = dto.message.replace(/^\/plan\b/i, '').trim();
+      const directPlanRequest = parseChatPlanCommand(dto.message);
+      const regeneration = directPlanRequest
+        ? null
+        : await this.findPlanRegeneration(userId, dto);
+      const planRequest = directPlanRequest ?? regeneration?.request ?? null;
+      const planRequestText = directPlanRequest
+        ? dto.message.replace(/^\/plan\b/i, '').trim()
+        : regeneration?.requestText;
       const plan = planRequest
         ? await this.planSuggestion.suggest(
             userId,
@@ -158,6 +164,37 @@ export class AiChatController {
     }
   }
 
+  private async findPlanRegeneration(userId: string, dto: ChatRequestDto) {
+    if (!dto.conversation_id || !isPlanRegenerationRequest(dto.message)) {
+      return null;
+    }
+
+    const history = await this.chatService.getHistory(
+      userId,
+      dto.conversation_id,
+      100,
+    );
+    const previousPlanMessage = [...history]
+      .reverse()
+      .find(
+        (message) =>
+          message.role === 'user' && parseChatPlanCommand(message.content),
+      );
+    if (!previousPlanMessage) return null;
+
+    const previousRequest = parseChatPlanCommand(previousPlanMessage.content);
+    if (!previousRequest) return null;
+
+    // Thêm variation vào context để cache không trả lại đúng bản kế hoạch cũ.
+    // DTO và marker preview không thay đổi nên FE vẫn dùng cùng một luồng.
+    return {
+      request: previousRequest,
+      requestText: `${previousPlanMessage.content
+        .replace(/^\/plan\b/i, '')
+        .trim()}\nTạo một phương án khác với kế hoạch trước; thay đổi món ăn và cách sắp xếp, nhưng vẫn giữ đúng mục tiêu, dị ứng và chế độ ăn của người dùng. Mã lần tạo lại: ${Date.now()}`,
+    };
+  }
+
   @Get('conversations')
   @ApiOperation({ summary: 'Danh sách hội thoại' })
   list(
@@ -199,4 +236,15 @@ function extractConversationId(e: unknown): string | null {
   } catch {
     return null;
   }
+}
+
+function isPlanRegenerationRequest(message: string): boolean {
+  const normalized = message
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+  return /^(lam lai|tao lai(?: ke hoach)?|ke hoach khac|doi ke hoach|doi thuc don|mon khac|thuc don khac)[.!? ]*$/.test(
+    normalized,
+  );
 }
