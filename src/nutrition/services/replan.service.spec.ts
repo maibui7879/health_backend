@@ -3,7 +3,7 @@ import { localDate } from '../../common/utils/local-date';
 import { PlanStatus } from '../entities/nutrition-plan.entity';
 
 describe('replan preview/apply', () => {
-  function setup() {
+  function setup(overlapOnApply = false) {
     const date = localDate();
     const plan = {
       id: 'plan',
@@ -44,6 +44,8 @@ describe('replan preview/apply', () => {
         }
         if (sql.startsWith('SELECT after_plan'))
           return Promise.resolve(revision ? [revision] : []);
+        if (sql.startsWith('SELECT id FROM nutrition_plans'))
+          return Promise.resolve(overlapOnApply ? [{ id: 'other-plan' }] : []);
         if (sql.startsWith('UPDATE nutrition_plan_revisions') && revision)
           revision.applied_at = 'now';
         return Promise.resolve([]);
@@ -119,6 +121,24 @@ describe('replan preview/apply', () => {
         strategy: 'KEEP_DAILY_TARGET',
       }),
     ).rejects.toThrow();
+    expect(
+      query.mock.calls.some(([sql]) =>
+        sql.startsWith('UPDATE nutrition_plans'),
+      ),
+    ).toBe(false);
+  });
+
+  it('rejects applying an extension that overlaps another active plan', async () => {
+    const { service, query, date } = setup(true);
+    await service.preview('u', 'plan', {
+      date,
+      from_meal_index: 1,
+      strategy: 'KEEP_DAILY_TARGET',
+    });
+
+    await expect(service.apply('u', 'plan', 'preview')).rejects.toThrow(
+      'Khoảng ngày của kế hoạch bị trùng với kế hoạch đang theo',
+    );
     expect(
       query.mock.calls.some(([sql]) =>
         sql.startsWith('UPDATE nutrition_plans'),

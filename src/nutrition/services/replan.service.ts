@@ -78,7 +78,15 @@ export class ReplanService {
         }),
       )
       .digest('hex');
-    return { plan, diary, states, target, workoutActual, schedulePreferences, fingerprint };
+    return {
+      plan,
+      diary,
+      states,
+      target,
+      workoutActual,
+      schedulePreferences,
+      fingerprint,
+    };
   }
 
   async preview(userId: string, id: string, dto: ReplanPreviewDto) {
@@ -86,11 +94,15 @@ export class ReplanService {
     if (dto.date < localDate())
       throw new BadRequestException('Chỉ điều chỉnh từ hôm nay trở đi.');
     return this.plans.manager.transaction('SERIALIZABLE', async (manager) => {
-      const { plan, diary, states, target, workoutActual, schedulePreferences, fingerprint } = await this.context(
-        manager,
-        userId,
-        id,
-      );
+      const {
+        plan,
+        diary,
+        states,
+        target,
+        workoutActual,
+        schedulePreferences,
+        fingerprint,
+      } = await this.context(manager, userId, id);
       if (dto.date < plan.date_from || dto.date > plan.date_to)
         throw new BadRequestException('Ngày bắt đầu nằm ngoài kế hoạch.');
       const result = adjustRemaining(
@@ -164,6 +176,18 @@ export class ReplanService {
           'STALE_PREVIEW: Nhật ký, trạng thái bữa, mục tiêu hoặc kế hoạch đã thay đổi; hãy tạo lại bản xem trước.',
         );
       const after = revision.after_plan;
+      const overlapping = await manager.query<{ id: string }[]>(
+        `SELECT id FROM nutrition_plans
+         WHERE user_id=$1 AND status=$2 AND is_template=false AND id<>$3
+           AND date_from <= $4 AND date_to >= $5
+         LIMIT 1`,
+        [userId, PlanStatus.ACTIVE, id, after.date_to, context.plan.date_from],
+      );
+      if (overlapping.length > 0) {
+        throw new BadRequestException(
+          'Khoảng ngày của kế hoạch bị trùng với kế hoạch đang theo',
+        );
+      }
       await manager.query(
         'UPDATE nutrition_plans SET items=$2::jsonb,date_to=$3,goal_snapshot=$4::jsonb,updated_at=now() WHERE id=$1',
         [
