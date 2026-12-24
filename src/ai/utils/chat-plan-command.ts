@@ -10,7 +10,8 @@ export function parseChatPlanCommand(
 
   const request = match[1]?.trim().toLowerCase() ?? '';
   const input: SuggestPlanRequestDto = {
-    period: 'WEEK',
+    // `/plan` defaults to a one-day preview; explicit duration/period below overrides it.
+    duration_days: 1,
     ...extractStartDate(request),
   };
 

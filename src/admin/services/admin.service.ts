@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Food } from '../../nutrition/entities/food.entity';
@@ -90,7 +90,10 @@ export class AdminService {
   }
 
   async createTemplate(adminId: string, dto: AdminWorkoutTemplateDto) {
-    const template = await this.templates.save(this.templates.create({ ...dto, name_vi: dto.name_vi.trim(), is_active: dto.is_active ?? true }));
+    const code = dto.code.trim();
+    const existing = await this.templates.findOne({ where: { code } });
+    if (existing) throw new ConflictException('Workout template code already exists');
+    const template = await this.templates.save(this.templates.create({ ...dto, code, name_vi: dto.name_vi.trim(), is_active: dto.is_active ?? true }));
     await this.log(adminId, 'WORKOUT_TEMPLATE_CREATED', 'WORKOUT_TEMPLATE', template.id, { code: template.code });
     return template;
   }
@@ -98,7 +101,14 @@ export class AdminService {
   async updateTemplate(adminId: string, id: string, dto: AdminWorkoutTemplatePatchDto) {
     const template = await this.templates.findOne({ where: { id } });
     if (!template) throw new NotFoundException('Workout template not found');
-    Object.assign(template, dto);
+    const patch: AdminWorkoutTemplatePatchDto = { ...dto };
+    if (patch.code !== undefined) patch.code = patch.code.trim();
+    if (patch.name_vi !== undefined) patch.name_vi = patch.name_vi.trim();
+    if (patch.code && patch.code !== template.code) {
+      const duplicate = await this.templates.findOne({ where: { code: patch.code } });
+      if (duplicate) throw new ConflictException('Workout template code already exists');
+    }
+    Object.assign(template, patch);
     const saved = await this.templates.save(template);
     await this.log(adminId, 'WORKOUT_TEMPLATE_UPDATED', 'WORKOUT_TEMPLATE', id, { fields: Object.keys(dto) });
     return saved;

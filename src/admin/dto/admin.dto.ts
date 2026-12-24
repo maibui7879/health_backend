@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsEnum, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Max, Min } from 'class-validator';
+import { IsBoolean, IsEnum, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Max, Min } from 'class-validator';
 import { ExerciseDifficulty } from '../../workout/entities/exercise-template.entity';
 import { ActivityType } from '../../workout/entities/workout.entity';
 import { UserRole } from '../../users/entities/user.entity';
@@ -56,14 +56,20 @@ export class AdminWorkoutTemplateDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) default_duration_minutes?: number;
   @IsOptional() @IsString() demo_video_url?: string;
   @IsOptional() @IsString() cover_emoji?: string;
-  @IsOptional() is_active?: boolean;
+  @IsOptional() @IsBoolean() is_active?: boolean;
 }
 
 export class AdminWorkoutTemplatePatchDto {
   @IsOptional() @IsString() code?: string;
   @IsOptional() @IsEnum(ActivityType) activity_type?: ActivityType;
   @IsOptional() @IsString() name_vi?: string;
+  @IsOptional() @IsString() name_en?: string | null;
+  @IsOptional() @IsString({ each: true }) muscle_groups?: string[];
   @IsOptional() @IsEnum(ExerciseDifficulty) difficulty?: ExerciseDifficulty;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) default_duration_minutes?: number | null;
+  @IsOptional() @IsString() demo_video_url?: string | null;
+  @IsOptional() @IsString() cover_emoji?: string | null;
+  @IsOptional() @IsBoolean() is_active?: boolean;
 }
 
 export class AdminAuditQueryDto {
